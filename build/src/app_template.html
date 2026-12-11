@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0F4C81">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>스마트 물품실사 · 불용물품 사진대장</title>
+<style>
+  :root{
+    --primary:#0F4C81;
+    --primary-d:#0B3A63;
+    --primary-soft:#EBF3FA;
+    --primary-ring:rgba(15,76,129,.22);
+    --canvas:#F4F6F8;
+    --surface:#FFFFFF;
+    --surface-2:#F8FAFC;
+    --ink:#111827;
+    --ink-2:#4B5563;
+    --ink-3:#6B7280;
+    --line:#DDE3EA;
+    --line-strong:#C5D0DC;
+    --ok:#15803D; --ok-soft:#ECFDF3; --ok-line:#BBF7D0;
+    --bad:#B91C1C; --bad-soft:#FEF2F2; --bad-line:#FECACA;
+    --loc:#6D28D9; --loc-soft:#F5F3FF; --loc-line:#DDD6FE;
+    --idle:#475569; --idle-soft:#F1F5F9; --idle-line:#CBD5E1;
+    --warn:#B45309; --warn-soft:#FFFBEB; --warn-line:#FCD34D;
+    --radius-sm:8px; --radius-md:12px; --radius-lg:16px;
+    --dock-h:72px;
+    --safe-top:env(safe-area-inset-top, 0px);
+    --safe-bottom:env(safe-area-inset-bottom, 0px);
+    color-scheme:light;
+  }
+  *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html{margin:0;padding:0;background:var(--canvas);-webkit-text-size-adjust:100%;}
+  body{
+    margin:0;padding:0;background:var(--canvas);color:var(--ink);
+    font-family:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+    font-size:15px;line-height:1.5;
+    padding-bottom:calc(var(--dock-h) + var(--safe-bottom) + 16px);
+  }
+  button,input,select,textarea{font-family:inherit;}
+  button{cursor:pointer;touch-action:manipulation;}
+  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+    outline:2.5px solid var(--primary);outline-offset:2px;
+  }
+  ::selection{background:var(--primary-soft);color:var(--primary-d);}
+  .tnum{font-variant-numeric:tabular-nums;}
+  .ico{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;}
+  .ico-sm{width:15px;height:15px;}
+  .ico-lg{width:20px;height:20px;}
+
+  .wrap{width:100%;max-width:920px;margin:0 auto;}
+
+  /* 배너 */
+  .banner{
+    margin:10px 14px 0;padding:12px 14px;border-radius:var(--radius-md);
+    border:1px solid var(--warn-line);background:var(--warn-soft);
+    font-size:13.5px;line-height:1.55;color:#78350F;
+    display:none;gap:10px;align-items:flex-start;
+  }
+  .banner.show{display:flex;}
+  .banner.info{border-color:#BFDBFE;background:#EFF6FF;color:#1E3A8A;}
+  .banner b{color:#78350F;}
+  .banner.info b{color:#1E3A8A;}
+  .banner-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
+  .banner-close{
+    margin-left:auto;background:none;border:none;color:inherit;
+    min-width:32px;min-height:32px;border-radius:var(--radius-sm);
+    display:inline-flex;align-items:center;justify-content:center;opacity:.75;
+  }
+  .banner-close:hover{opacity:1;background:rgba(0,0,0,.06);}
+
+  /* 상단 앱바 */
+  .appbar{
+    position:sticky;top:0;z-index:30;
+    background:var(--primary);color:#fff;
+    padding:calc(10px + var(--safe-top)) 14px 10px;
+    border-bottom:1px solid rgba(255,255,255,.12);
+  }
+  .appbar-top{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .brand{display:flex;align-items:center;gap:9px;min-width:0;}
+  .brand-mark{
+    width:32px;height:32px;border-radius:9px;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);
+    display:inline-flex;align-items:center;justify-content:center;flex:none;
+  }
+  .brand-text{min-width:0;}
+  .appbar h1{margin:0;font-size:16.5px;font-weight:700;letter-spacing:-.02em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .appbar .org{font-size:12px;color:rgba(255,255,255,.84);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .prog-pill{
+    flex:none;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);
+    border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;color:#fff;
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .prog-track{height:3px;background:rgba(255,255,255,.2);border-radius:999px;margin-top:8px;overflow:hidden;}
+  .prog-fill{height:100%;width:0%;background:#7DD3FC;border-radius:999px;transition:width .25s ease;}
+
+  /* 상태 필터 칩 (단일 가로 스크롤) */
+  .stats{
+    display:flex;gap:6px;margin-top:9px;overflow-x:auto;padding-bottom:2px;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  }
+  .stats::-webkit-scrollbar{display:none;}
+  .chip{
+    flex:none;display:inline-flex;align-items:center;gap:5px;
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.26);
+    color:#fff;border-radius:999px;padding:6px 11px;min-height:34px;
+    font-size:12.5px;font-weight:500;white-space:nowrap;
+    transition:background-color .15s ease,color .15s ease,border-color .15s ease;
+  }
+  .chip:hover{background:rgba(255,255,255,.22);}
+  .chip b{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .chip.on{background:#fff;border-color:#fff;color:var(--primary-d);font-weight:700;}
+  .chip.photo-chip{background:rgba(125,211,252,.18);border-color:rgba(186,230,253,.45);}
+
+  /* 검색 & 필터 */
+  .searchbox{padding:12px 14px 6px;}
+  .search-wrap{position:relative;display:flex;align-items:center;}
+  .search-ico{position:absolute;left:13px;color:var(--ink-3);pointer-events:none;}
+  .searchbox input[type=search]{
+    width:100%;padding:12px 42px 12px 40px;font-size:16px;
+    border:1.5px solid var(--line-strong);border-radius:var(--radius-md);
+    background:var(--surface);color:var(--ink);min-height:48px;
+    transition:border-color .15s ease,box-shadow .15s ease;
+    -webkit-appearance:none;appearance:none;
+  }
+  .searchbox input[type=search]:focus{
+    border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring);outline:none;
+  }
+  .searchbox input[type=search]::placeholder{color:var(--ink-3);}
+  .search-clear{
+    position:absolute;right:6px;width:36px;height:36px;border-radius:999px;
+    border:none;background:transparent;color:var(--ink-3);
+    display:none;align-items:center;justify-content:center;
+  }
+  .search-clear.show{display:inline-flex;}
+  .search-clear:hover{background:var(--surface-2);color:var(--ink);}
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+  .filters select{
+    width:100%;padding:10px 10px;font-size:16px;font-weight:500;
+    border:1px solid var(--line-strong);border-radius:var(--radius-md);
+    background-color:var(--surface);color:var(--ink);min-height:46px;
+  }
+  .qinfo{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    font-size:12.5px;color:var(--ink-2);margin:9px 2px 2px;font-variant-numeric:tabular-nums;
+  }
+
+  /* 데스크톱 액션바 (모바일에서는 하단 독 사용) */
+  .actions{
+    position:fixed;left:0;right:0;bottom:0;z-index:35;
+    background:rgba(255,255,255,.97);
+    border-top:1px solid var(--line);
+    padding:8px 10px calc(8px + var(--safe-bottom));
+    display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:6px;
+    box-shadow:0 -4px 16px rgba(15,23,42,.08);
+  }
+  .dock-btn{
+    position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    border:1px solid var(--line);background:var(--surface);color:var(--ink);
+    border-radius:11px;padding:7px 4px;min-height:52px;
+    font-size:11.5px;font-weight:700;line-height:1.15;text-align:center;
+    transition:background-color .15s ease,border-color .15s ease,transform .1s ease;
+  }
+  .dock-btn:hover{background:var(--surface-2);border-color:var(--line-strong);}
+  .dock-btn:active{transform:scale(.98);}
+  .dock-btn.primary{background:var(--primary);border-color:var(--primary);color:#fff;}
+  .dock-btn.primary:hover{background:var(--primary-d);border-color:var(--primary-d);}
+  .dirtydot{
+    position:absolute;top:5px;right:6px;
+    background:var(--warn);color:#fff;font-size:10px;font-weight:700;
+    padding:1px 5px;border-radius:999px;line-height:1.3;display:none;
+  }
+  .dirtydot.show{display:inline-block;}
+
+  /* 공통 버튼 */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);
+    border-radius:10px;padding:10px 14px;font-size:14.5px;font-weight:600;min-height:44px;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+  }
+  .btn:hover{background:var(--surface-2);}
+  .btn:active{background:#E2E8F0;}
+  .btn:disabled{opacity:.48;cursor:not-allowed;}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff;}
+  .btn.primary:hover{background:var(--primary-d);border-color:var(--primary-d);}
+  .btn.small{padding:7px 12px;min-height:38px;font-size:13px;}
+
+  /* 물품 목록 */
+  #list{padding:6px 14px 12px;display:grid;grid-template-columns:1fr;gap:8px;}
+  .row{
+    display:block;width:100%;text-align:left;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);
+    padding:12px 13px;color:var(--ink);
+    transition:border-color .15s ease,background-color .15s ease;
+  }
+  .row:hover{border-color:var(--line-strong);background:#FCFDFE;}
+  .row:active{background:var(--primary-soft);border-color:#93C5FD;}
+  .row .t1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;}
+  .row .name{font-size:15.5px;font-weight:700;line-height:1.35;color:var(--ink);min-width:0;word-break:keep-all;}
+  .row .spec{font-size:13px;color:var(--ink-2);margin-top:3px;line-height:1.4;word-break:break-word;}
+  .row .meta{
+    display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;
+    font-size:12.5px;color:var(--ink-3);margin-top:7px;padding-top:7px;
+    border-top:1px solid #F1F5F9;font-variant-numeric:tabular-nums;
+  }
+  .row .meta strong{color:var(--ink-2);font-weight:600;}
+  .badges{display:inline-flex;align-items:center;gap:5px;flex:none;}
+  .badge{
+    display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;
+    border-radius:999px;padding:3px 9px;border:1px solid transparent;line-height:1.25;
+  }
+  .badge.미확인{background:var(--idle-soft);color:var(--idle);border-color:var(--idle-line);}
+  .badge.운용중{background:var(--ok-soft);color:var(--ok);border-color:var(--ok-line);}
+  .badge.불용대상{background:var(--bad-soft);color:var(--bad);border-color:var(--bad-line);}
+  .badge.위치변경{background:var(--loc-soft);color:var(--loc);border-color:var(--loc-line);}
+  .photoct{
+    display:inline-flex;align-items:center;gap:3px;
+    font-size:11.5px;color:var(--primary);background:var(--primary-soft);
+    border-radius:999px;padding:3px 8px;font-weight:700;font-variant-numeric:tabular-nums;
+  }
+  .empty-state{
+    background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--radius-lg);
+    padding:36px 20px;text-align:center;color:var(--ink-2);grid-column:1 / -1;
+  }
+  .empty-state h3{margin:8px 0 4px;font-size:15.5px;color:var(--ink);}
+  .empty-state p{margin:0 0 14px;font-size:13.5px;color:var(--ink-3);}
+  .morewrap{text-align:center;padding:4px 14px 12px;}
+
+  /* 상세 바텀시트 */
+  .overlay{
+    position:fixed;inset:0;background:rgba(15,23,42,.52);z-index:50;
+    display:none;align-items:flex-end;justify-content:center;
+  }
+  .overlay.open{display:flex;}
+  .sheet{
+    position:relative;width:100%;max-width:640px;
+    height:92vh;height:92dvh;max-height:calc(100svh - var(--safe-top) - 12px);
+    background:var(--surface);border-radius:18px 18px 0 0;
+    display:flex;flex-direction:column;overflow:hidden;
+    box-shadow:0 -8px 30px rgba(15,23,42,.22);
+  }
+  .sheet-handle{width:38px;height:4px;border-radius:999px;background:#CBD5E1;margin:8px auto 2px;flex:none;}
+  .sheet-head{
+    flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    padding:8px 16px 12px;border-bottom:1px solid var(--line);background:var(--surface);
+  }
+  .sheet-head h2{margin:0;font-size:17px;font-weight:700;line-height:1.35;color:var(--ink);}
+  .sheet-head .sub{font-size:13px;color:var(--ink-2);margin-top:2px;line-height:1.4;}
+  .sheet-body{
+    flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    padding:14px 16px 24px;
+  }
+  .sheet-foot{
+    flex:none;padding:10px 14px calc(10px + var(--safe-bottom));
+    background:var(--surface);border-top:1px solid var(--line);
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .xbtn{
+    flex:none;width:44px;height:44px;border-radius:999px;
+    border:1px solid var(--line);background:var(--surface);color:var(--ink);
+    display:inline-flex;align-items:center;justify-content:center;
+    transition:background-color .15s ease;
+  }
+  .xbtn:hover{background:var(--surface-2);}
+  .secttl{
+    font-size:13px;font-weight:700;color:var(--primary-d);
+    margin:18px 0 8px;display:flex;align-items:center;justify-content:space-between;
+  }
+  .secttl:first-child{margin-top:0;}
+  .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+  .seg.three{grid-template-columns:repeat(3,1fr);}
+  .seg button{
+    padding:10px 4px;border-radius:10px;border:1.5px solid var(--line);
+    background:var(--surface);font-size:13.5px;font-weight:700;color:var(--ink-2);
+    min-height:44px;transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+  }
+  .seg button:hover{border-color:var(--line-strong);background:var(--surface-2);}
+  .seg button.on-미확인{background:var(--idle);border-color:var(--idle);color:#fff;}
+  .seg button.on-운용중{background:var(--ok);border-color:var(--ok);color:#fff;}
+  .seg button.on-불용대상{background:var(--bad);border-color:var(--bad);color:#fff;}
+  .seg button.on-위치변경{background:var(--loc);border-color:var(--loc);color:#fff;}
+  .seg button.on-type{background:var(--primary);border-color:var(--primary);color:#fff;}
+
+  .field{margin-top:10px;}
+  .field label{display:block;font-size:13px;font-weight:700;color:var(--ink-2);margin-bottom:5px;}
+  .field input,.field select,.field textarea{
+    width:100%;padding:11px 12px;font-size:16px;
+    border:1px solid var(--line-strong);border-radius:10px;
+    background:var(--surface);color:var(--ink);min-height:46px;
+  }
+  .field input:focus,.field select:focus,.field textarea:focus{
+    border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring);outline:none;
+  }
+  .field textarea{min-height:82px;resize:vertical;line-height:1.5;}
+
+  .rchips{display:flex;flex-wrap:wrap;gap:6px;}
+  .rchip{
+    border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink-2);
+    border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;min-height:36px;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+  }
+  .rchip:hover{border-color:var(--bad-line);background:var(--bad-soft);color:var(--bad);}
+  .rchip.on{background:var(--bad-soft);border-color:var(--bad);color:var(--bad);}
+
+  .infogrid{
+    display:grid;grid-template-columns:88px 1fr;gap:6px 12px;
+    font-size:13.5px;background:var(--surface-2);border:1px solid var(--line);
+    border-radius:var(--radius-md);padding:12px 13px;margin:0;
+  }
+  .infogrid dt{color:var(--ink-3);font-weight:600;}
+  .infogrid dd{margin:0;color:var(--ink);line-height:1.45;word-break:break-word;font-variant-numeric:tabular-nums;}
+
+  .photogrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;}
+  .ph{
+    position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line);
+    aspect-ratio:4/3;background:#E2E8F0;
+  }
+  .ph img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer;}
+  .ph .pt{
+    position:absolute;left:5px;bottom:5px;background:rgba(15,23,42,.78);
+    color:#fff;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;
+  }
+  .ph .del{
+    position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:999px;
+    border:none;background:rgba(185,28,28,.92);color:#fff;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .camerabtns{display:grid;grid-template-columns:1.35fr 1fr;gap:8px;}
+  .camerabtns .btn{min-height:48px;font-size:15px;}
+
+  /* 사진 확대 뷰어 */
+  .viewer{
+    position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:90;
+    display:none;align-items:center;justify-content:center;padding:16px;
+  }
+  .viewer.open{display:flex;}
+  .viewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px;}
+  .viewer .xbtn{position:absolute;top:calc(12px + var(--safe-top));right:12px;background:rgba(255,255,255,.92);}
+
+  /* 모달 (HWPX / 일괄연결) */
+  .modal{
+    position:fixed;inset:0;background:rgba(15,23,42,.52);z-index:60;
+    display:none;align-items:flex-end;justify-content:center;
+  }
+  .modal.open{display:flex;}
+  .modal .box{
+    background:var(--surface);width:100%;max-width:580px;
+    max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;
+    border-radius:18px 18px 0 0;padding:16px 16px calc(22px + var(--safe-bottom));
+    box-shadow:0 -8px 30px rgba(15,23,42,.22);
+  }
+  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;}
+  .modal h2{margin:0;font-size:17.5px;font-weight:700;color:var(--ink);}
+  .modal .desc{font-size:13px;color:var(--ink-2);line-height:1.55;margin-bottom:4px;}
+  .checkline{
+    display:flex;align-items:center;gap:10px;font-size:14.5px;font-weight:600;
+    margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+    background:var(--surface-2);cursor:pointer;min-height:46px;
+  }
+  .checkline input{width:20px;height:20px;accent-color:var(--primary);margin:0;}
+
+  .batchitem{
+    border:1px solid var(--line);border-radius:var(--radius-md);padding:10px;
+    margin-top:10px;display:flex;gap:10px;background:var(--surface-2);
+  }
+  .batchitem img{width:76px;height:58px;object-fit:cover;border-radius:8px;flex:none;background:#E2E8F0;}
+  .batchitem .bmain{flex:1;min-width:0;}
+  .batchitem input,.batchitem select{
+    width:100%;padding:9px 10px;border:1px solid var(--line-strong);border-radius:8px;
+    font-size:16px;background:var(--surface);color:var(--ink);
+  }
+  .batchitem select{margin-top:6px;}
+
+  .footinfo{
+    padding:8px 14px 20px;font-size:12px;color:var(--ink-3);line-height:1.6;
+    font-variant-numeric:tabular-nums;
+  }
+  #toast{
+    position:fixed;left:50%;bottom:calc(var(--dock-h) + var(--safe-bottom) + 14px);
+    transform:translateX(-50%);background:#111827;color:#fff;
+    padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:600;
+    z-index:120;display:none;max-width:92vw;text-align:center;
+    box-shadow:0 6px 20px rgba(0,0,0,.22);
+  }
+  .progress{font-size:13.5px;color:var(--primary);font-weight:700;margin-top:10px;min-height:20px;}
+  .muted{color:var(--ink-3);font-size:12.5px;line-height:1.55;}
+
+  /* 데스크톱 / 태블릿 반응형 */
+  @media (min-width: 720px){
+    body{padding-bottom:32px;}
+    .appbar{padding:14px 20px 12px;}
+    .actions{
+      position:static;background:transparent;border-top:none;box-shadow:none;
+      padding:14px 14px 2px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+      max-width:920px;margin:0 auto;
+    }
+    .dock-btn{
+      flex-direction:row;gap:7px;padding:10px 16px;min-height:44px;font-size:14px;
+    }
+    .dirtydot{position:static;margin-left:2px;}
+    #list{grid-template-columns:repeat(2,1fr);gap:10px;}
+    .overlay,.modal{align-items:center;padding:20px;}
+    .sheet{height:88vh;border-radius:16px;}
+    .modal .box{border-radius:16px;padding:20px;}
+    #toast{bottom:24px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;}
+  }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <div class="wrap">
+    <div class="appbar-top">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+        </div>
+        <div class="brand-text">
+          <h1>스마트 물품실사</h1>
+          <div class="org" id="orgLabel">로딩 중…</div>
+        </div>
+      </div>
+      <div class="prog-pill" id="progPill">0% 완료</div>
+    </div>
+    <div class="prog-track" aria-hidden="true"><div class="prog-fill" id="progFill"></div></div>
+    <div class="stats" id="statsChips" role="tablist" aria-label="실사 상태 필터"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div id="inappBanner" class="banner" role="alert">
+    <div>
+      <b>카카오톡 등 메신저 내장 뷰어에서는 파일 저장·사진 선택이 제한될 수 있습니다.</b><br>
+      메뉴에서 <b>「기기에 저장」</b> 후, 안드로이드는 <b>Chrome</b>으로 열어 주세요. 아이폰은 사파리/크롬 웹 주소로 열거나 PC 브라우저를 권장합니다.
+    </div>
+    <button type="button" class="banner-close" id="btnCloseInapp" aria-label="안내 닫기">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div id="iosBanner" class="banner info" role="status">
+    <div>
+      <b>iPhone 브라우저 안내</b><br>
+      Safari·Chrome에서는 <b>[DB 백업]</b>을 누르면 공유 시트(<b>파일에 저장</b>) 또는 다운로드 폴더로 <code>.db</code> 파일이 저장됩니다. 카메라 촬영 후 탭이 새로고침될 수 있으므로 수시로 백업해 주세요.
+    </div>
+    <button type="button" class="banner-close" id="btnCloseIos" aria-label="안내 닫기">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div id="autosaveBanner" class="banner info" role="status">
+    <div style="flex:1">
+      <b id="autosaveTitle">임시 저장된 이전 작업이 있습니다.</b>
+      <div style="margin-top:2px" id="autosaveDesc"></div>
+      <div class="banner-actions">
+        <button type="button" class="btn primary small" id="btnRestoreAuto">이전 작업 복원</button>
+        <button type="button" class="btn small" id="btnDiscardAuto">무시하고 새로 시작</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<nav class="actions" aria-label="주요 작업">
+  <button type="button" class="dock-btn primary" id="btnHwpxOpen">
+    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+    <span>HWPX 보고서</span>
+  </button>
+  <button type="button" class="dock-btn" id="btnBackup">
+    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
+    <span>DB 백업</span>
+    <span class="dirtydot" id="dirtyDot">저장</span>
+  </button>
+  <button type="button" class="dock-btn" id="btnImport">
+    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
+    <span>DB 불러오기</span>
+  </button>
+  <button type="button" class="dock-btn" id="btnBatch">
+    <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+    <span>일괄 연결</span>
+  </button>
+</nav>
+<input type="file" id="fileImport" style="display:none">
+
+<div class="wrap">
+  <section class="searchbox" aria-label="물품 검색 및 필터">
+    <div class="search-wrap">
+      <svg class="ico search-ico" aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" id="q" name="assetQuery" placeholder="목록번호 스캔·입력, 품명·장소 검색…" autocomplete="off" spellcheck="false" aria-label="물품 검색">
+      <button type="button" class="search-clear" id="btnClearQ" aria-label="검색어 지우기">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="filters">
+      <select id="fStatus" aria-label="실사 상태 필터">
+        <option value="">전체 상태</option>
+        <option value="미확인">미확인만</option>
+        <option value="운용중">운용중</option>
+        <option value="불용대상">불용대상</option>
+        <option value="위치변경">위치변경</option>
+      </select>
+      <select id="fLoc" aria-label="보관장소 필터"><option value="">전체 장소</option></select>
+    </div>
+    <div class="qinfo" id="qInfo"></div>
+  </section>
+
+  <main id="list" aria-live="polite"></main>
+  <div class="morewrap" id="moreWrap" style="display:none">
+    <button type="button" class="btn" id="btnMore">결과 더 보기</button>
+  </div>
+  <footer class="footinfo" id="footInfo"></footer>
+</div>
+
+<!-- 상세 시트 -->
+<div class="overlay" id="detailOverlay" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="sheet">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <div style="min-width:0">
+        <h2 id="dTitle">-</h2>
+        <div class="sub" id="dSub">-</div>
+      </div>
+      <button type="button" class="xbtn" id="detailClose" aria-label="상세 창 닫기">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="sheet-body">
+      <dl class="infogrid" id="dInfo"></dl>
+
+      <div class="secttl">실사 상태</div>
+      <div class="seg" id="statusSeg">
+        <button type="button" data-st="미확인">미확인</button>
+        <button type="button" data-st="운용중">운용중</button>
+        <button type="button" data-st="불용대상">불용대상</button>
+        <button type="button" data-st="위치변경">위치변경</button>
+      </div>
+
+      <div class="field">
+        <label for="dActualLoc">실제 확인 장소 (비어 있으면 등록 장소 사용)</label>
+        <input id="dActualLoc" name="actualLoc" list="locList" autocomplete="off" placeholder="예: 312 전공2-1…">
+        <datalist id="locList"></datalist>
+      </div>
+
+      <div class="secttl">불용 사유 빠른 선택</div>
+      <div class="rchips" id="reasonChips"></div>
+      <div class="field">
+        <label for="dRemark">특이사항 / 불용 사유</label>
+        <textarea id="dRemark" name="remark" placeholder="파손 상태, 수리 견적, 내용연수 경과 여부 등…"></textarea>
+      </div>
+
+      <div class="secttl">
+        <span>촬영 사진</span>
+        <span class="muted tnum" id="photoCountLabel">0장</span>
+      </div>
+      <div class="photogrid" id="photoGrid"></div>
+    </div>
+
+    <div class="sheet-foot">
+      <div class="seg three" id="typeSeg" aria-label="사진 구분">
+        <button type="button" data-pt="전체외형">전체외형</button>
+        <button type="button" data-pt="분류스티커">분류스티커</button>
+        <button type="button" data-pt="파손부위">파손부위</button>
+      </div>
+      <div class="camerabtns">
+        <button type="button" class="btn primary" id="btnCamera">
+          <svg class="ico ico-lg" aria-hidden="true" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>카메라 촬영</span>
+        </button>
+        <button type="button" class="btn" id="btnGallery">
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+          <span>갤러리</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+<input type="file" id="inpCamera" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="inpGallery" accept="image/*" multiple style="display:none">
+
+<!-- HWPX 생성 모달 -->
+<div class="modal" id="hwpxModal" role="dialog" aria-modal="true" aria-labelledby="hwpxModalTitle">
+  <div class="box">
+    <div class="modal-head">
+      <h2 id="hwpxModalTitle">HWPX 사진대장 보고서 생성</h2>
+      <button type="button" class="xbtn" id="btnHwpxClose" aria-label="보고서 창 닫기">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="desc">내장된 표준 HWPX 양식(가로 A4)에 물품 정보와 촬영 사진이 표로 조립되어 저장됩니다. 대상이 100건을 넘으면 100건 단위로 자동 분할됩니다.</div>
+    <div class="field"><label for="mOrg">기관명</label><input id="mOrg" name="org" autocomplete="organization"></div>
+    <div class="field"><label for="mDate">조사일자</label><input id="mDate" name="surveyDate" type="date"></div>
+    <div class="field"><label for="mDept">작성부서</label><input id="mDept" name="dept" autocomplete="off" placeholder="예: 행정실…"></div>
+    <div class="field"><label for="mName">작성자</label><input id="mName" name="author" autocomplete="name" placeholder="예: 홍길동…"></div>
+    <div class="field">
+      <label for="hwMode">출력 대상</label>
+      <select id="hwMode">
+        <option value="disposal">불용대상 물품만</option>
+        <option value="done">실사 완료 전체 (운용중·위치변경·불용대상)</option>
+        <option value="allphoto">사진 보유 전체</option>
+        <option value="unchecked">미확인 전체</option>
+      </select>
+    </div>
+    <label class="checkline"><input type="checkbox" id="hwPhotoOnly" checked> 사진이 있는 물품만 포함</label>
+    <div class="qinfo" id="hwPreview"></div>
+    <div class="progress" id="hwProgress" aria-live="polite"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button type="button" class="btn primary" id="btnGenHwpx" style="flex:1;min-height:48px">HWPX 파일 생성·저장</button>
+    </div>
+    <div class="muted" style="margin-top:12px" id="hwpxInfo"></div>
+  </div>
+</div>
+
+<!-- 사진 일괄 연결 모달 -->
+<div class="modal" id="batchModal" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
+  <div class="box">
+    <div class="modal-head">
+      <h2 id="batchModalTitle">사진 일괄 연결</h2>
+      <button type="button" class="xbtn" id="btnBatchClose" aria-label="일괄 연결 창 닫기">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="desc">PC나 휴대폰에서 찍어둔 사진 여러 장을 한 번에 선택한 뒤, 사진마다 물품을 검색해 연결합니다.</div>
+    <div class="field">
+      <label for="batchType">사진 구분</label>
+      <select id="batchType">
+        <option value="전체외형">전체외형</option>
+        <option value="분류스티커">분류스티커</option>
+        <option value="파손부위">파손부위</option>
+      </select>
+    </div>
+    <button type="button" class="btn primary" id="btnBatchPick" style="width:100%;min-height:48px;margin-top:10px">사진 여러 장 선택</button>
+    <input type="file" id="inpBatch" accept="image/*" multiple style="display:none">
+    <div id="batchList"></div>
+  </div>
+</div>
+
+<!-- 사진 확대 뷰어 -->
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="사진 크게 보기">
+  <button type="button" class="xbtn" id="viewerClose" aria-label="확대 사진 닫기">
+    <svg class="ico" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  </button>
+  <img id="viewerImg" alt="확대 사진">
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>/*__SQLJS__*/</script>
+<script>/*__JSZIP__*/</script>
+<script>
+'use strict';
+/* ===== 빌드 시 삽입되는 내장 데이터 ===== */
+const SQL_WASM_B64 = "/*__WASM_B64__*/";
+const EMBED_HWPX_B64 = "/*__HWPX_B64__*/";
+const EMBED_ASSETS = /*__ASSETS_JSON__*/;
+const BUILD_META = /*__BUILD_META__*/;
+
+/* ===== 유틸 & 환경 감지 ===== */
+const $ = s => document.querySelector(s);
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_IOS_CHROME = IS_IOS && /CriOS/i.test(navigator.userAgent || '');
+function fmtWon(n){ const v=parseInt(n,10); return isNaN(v)?'0':v.toLocaleString('ko-KR'); }
+function todayStr(){ const d=new Date(); const p=x=>String(x).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+function stamp(){ const d=new Date(); const p=x=>String(x).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes()); }
+function fmtOfficialDate(raw){
+  // 행정업무운영편람 표기법: YYYY. M. D. (온점+1칸, 월·일 0 제거, 끝 온점)
+  const s=String(raw==null?'':raw).trim();
+  if(!s) return '';
+  const m=s.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})\.?$/);
+  if(m) return m[1]+'. '+parseInt(m[2],10)+'. '+parseInt(m[3],10)+'.';
+  const m8=s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if(m8) return m8[1]+'. '+parseInt(m8[2],10)+'. '+parseInt(m8[3],10)+'.';
+  return s;
+}
+function isImageFile(f){
+  if(!f) return false;
+  if(f.type && f.type.startsWith('image/')) return true;
+  return /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name || '');
+}
+function triggerAnchorDownload(blob, name){
+  const a=document.createElement('a');
+  const u=URL.createObjectURL(blob);
+  a.href=u; a.download=name; a.rel='noopener';
+  document.body.appendChild(a);
+  a.click();
+  // iOS Safari/Chrome에서 큰 파일 다운로드 중 Blob URL 조기 해제 방지 (60초 유지)
+  setTimeout(()=>{ URL.revokeObjectURL(u); a.remove(); }, 60000);
+}
+async function downloadBlob(blob, name, allowIosShare){
+  if(IS_IOS && allowIosShare && typeof navigator.share==='function' && typeof navigator.canShare==='function'){
+    try{
+      const file=new File([blob], name, {type: blob.type || 'application/octet-stream'});
+      if(navigator.canShare({files:[file]})){
+        await navigator.share({files:[file], title:name});
+        return 'shared';
+      }
+    }catch(err){
+      if(err && err.name==='AbortError') return 'cancelled';
+      console.warn('Web Share 실패, 일반 다운로드로 전환:', err);
+    }
+  }
+  triggerAnchorDownload(blob, name);
+  return 'downloaded';
+}
+let toastTimer=null;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.style.display='block';
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.display='none',2800);
+}
+function b64ToBytes(b64){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
+function bytesToB64(u8){ let s=''; const CH=0x8000; for(let i=0;i<u8.length;i+=CH){ s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH)); } return btoa(s); }
+function likeEscape(q){ return String(q).replace(/[%_\\]/g,'\\$&'); }
+
+/* ===== 스크롤 잠금 (iOS 배경 스크롤 방지) ===== */
+let lockedScrollY=0, scrollLocked=false;
+function lockBodyScroll(){
+  if(scrollLocked) return;
+  lockedScrollY=window.scrollY||0;
+  document.body.style.position='fixed';
+  document.body.style.top=(-lockedScrollY)+'px';
+  document.body.style.left='0';
+  document.body.style.right='0';
+  scrollLocked=true;
+}
+function unlockBodyScroll(){
+  if(!scrollLocked) return;
+  if($('#detailOverlay').classList.contains('open') || $('#hwpxModal').classList.contains('open') || $('#batchModal').classList.contains('open')) return;
+  document.body.style.position='';
+  document.body.style.top='';
+  document.body.style.left='';
+  document.body.style.right='';
+  window.scrollTo(0, lockedScrollY);
+  scrollLocked=false;
+}
+
+/* ===== 임시 자동저장 (IndexedDB — iOS 카메라 전환 탭 리로드 대비) ===== */
+const IDB_NAME='smart_asset_autosave_v1', IDB_STORE='snapshots';
+const SNAP_KEY='snap:'+(BUILD_META.sourceXlsx||'default');
+let autoSaveTimer=null, pendingSnapshot=null;
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    if(typeof indexedDB==='undefined') return rej(new Error('no idb'));
+    const req=indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded=()=>{ if(!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE); };
+    req.onsuccess=()=>res(req.result);
+    req.onerror=()=>rej(req.error);
+  });
+}
+async function idbPut(val){
+  try{
+    const db=await idbOpen();
+    await new Promise((res,rej)=>{
+      const tx=db.transaction(IDB_STORE,'readwrite');
+      tx.objectStore(IDB_STORE).put(val, SNAP_KEY);
+      tx.oncomplete=res; tx.onerror=()=>rej(tx.error);
+    });
+    db.close();
+  }catch(e){ /* file:// 등 제한 환경에서는 무시 */ }
+}
+async function idbGet(){
+  try{
+    const db=await idbOpen();
+    const val=await new Promise((res,rej)=>{
+      const tx=db.transaction(IDB_STORE,'readonly');
+      const r=tx.objectStore(IDB_STORE).get(SNAP_KEY);
+      r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error);
+    });
+    db.close();
+    return val;
+  }catch(e){ return null; }
+}
+async function idbClear(){
+  try{
+    const db=await idbOpen();
+    await new Promise((res,rej)=>{
+      const tx=db.transaction(IDB_STORE,'readwrite');
+      tx.objectStore(IDB_STORE).delete(SNAP_KEY);
+      tx.oncomplete=res; tx.onerror=()=>rej(tx.error);
+    });
+    db.close();
+  }catch(e){}
+}
+function scheduleAutoSave(){
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer=setTimeout(()=>{
+    try{
+      const c=globalCounts();
+      const done=(c.total-(c.by['미확인']||0));
+      if(done===0 && c.photos===0) return;
+      if(MODE==='sqljs'){
+        idbPut({mode:'sqljs', bytes:exportDbBytes(), photos:c.photos, done, savedAt:new Date().toISOString()});
+      }else{
+        idbPut({mode:'json', data:exportJsonObj(), photos:c.photos, done, savedAt:new Date().toISOString()});
+      }
+    }catch(e){}
+  }, 1200);
+}
+
+/* ===== 저장소 (sql.js 우선, 실패 시 메모리 폴백) =====
+   EMBED_ASSETS 행 형식(빌드 산출):
+   [관리번호, 목록번호, 품명(분류명), 규격, 취득일, 취득금액, 수량, 단가, 설치장소, 운용부서, 원진행상태, 내용연수] */
+const STATUSES=['미확인','운용중','불용대상','위치변경'];
+let MODE='boot'; // 'sqljs' | 'memory'
+let SQL=null, DB=null;
+let memAssets=[], memPhotos=[], memMeta={}, memPhotoSeq=1;
+let dirty=false;
+
+function rowToAsset(r){
+  return { no:r[0], cls:r[1], name:r[2], spec:r[3], date:r[4], price:r[5], qty:r[6], unit:r[7],
+           loc:r[8], dept:r[9], orig:r[10], life:r[11], status:'미확인', actual:'', remark:'' };
+}
+function assetToRow(a){ return [a.no,a.cls,a.name,a.spec,a.date,a.price,a.qty,a.unit,a.loc,a.dept,a.orig,a.life,a.status,a.actual,a.remark]; }
+
+const COLS_SQL = `CREATE TABLE IF NOT EXISTS assets(
+  asset_manage_no TEXT PRIMARY KEY, asset_class_no TEXT, item_name TEXT, spec TEXT,
+  acq_date TEXT, acq_price INTEGER, qty INTEGER, unit_price INTEGER,
+  location TEXT, dept_name TEXT, orig_status TEXT, life_years TEXT,
+  status TEXT DEFAULT '미확인', actual_location TEXT DEFAULT '', remark TEXT DEFAULT '')`;
+const COLS_PH = `CREATE TABLE IF NOT EXISTS asset_photos(
+  photo_id INTEGER PRIMARY KEY AUTOINCREMENT, asset_manage_no TEXT, photo_type TEXT,
+  image_blob BLOB, mime_type TEXT, file_size INTEGER, width INTEGER, height INTEGER, captured_at TEXT)`;
+const COLS_META = `CREATE TABLE IF NOT EXISTS app_meta(meta_key TEXT PRIMARY KEY, meta_value TEXT)`;
+
+async function initStore(){
+  let wasmUrl=null;
+  try{
+    if (typeof initSqlJs!=='function') throw new Error('sql.js 없음');
+    const wasmBytes=b64ToBytes(SQL_WASM_B64);
+    try{
+      // wasmBinary 직접 전달: Blob URL fetch 없이 iOS Safari/Chrome·file://에서 안정 구동
+      SQL=await Promise.race([
+        initSqlJs({wasmBinary:wasmBytes}),
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error('sql.js 로딩 시간 초과')),12000))
+      ]);
+    }catch(eBin){
+      wasmUrl=URL.createObjectURL(new Blob([wasmBytes],{type:'application/wasm'}));
+      SQL=await Promise.race([
+        initSqlJs({locateFile:()=>wasmUrl}),
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error('sql.js 로딩 시간 초과')),12000))
+      ]);
+    }
+    DB=new SQL.Database();
+    DB.run(COLS_SQL); DB.run(COLS_PH); DB.run(COLS_META);
+    seedSql();
+    MODE='sqljs';
+  }catch(e){
+    console.warn('[폴백 모드] sql.js 초기화 실패, 메모리 저장소로 전환:',e);
+    seedMemory();
+    MODE='memory';
+    toast('DB 엔진 로딩 실패로 메모리 모드입니다. 백업은 JSON으로 저장됩니다.');
+  }finally{
+    if(wasmUrl) URL.revokeObjectURL(wasmUrl);
+  }
+  dirty=false; updateDirtyUI();
+}
+function seedSql(){
+  DB.run('BEGIN TRANSACTION');
+  const st=DB.prepare('INSERT OR REPLACE INTO assets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  for(const r of EMBED_ASSETS){ const a=rowToAsset(r); st.run([a.no,a.cls,a.name,a.spec,a.date,a.price,a.qty,a.unit,a.loc,a.dept,a.orig,a.life,'미확인','','']); }
+  st.free(); DB.run('COMMIT');
+  metaSetSql('기관명', BUILD_META.org||'');
+}
+function seedMemory(){
+  memAssets=EMBED_ASSETS.map(rowToAsset);
+  memPhotos=[]; memPhotoSeq=1; memMeta={'기관명':BUILD_META.org||''};
+}
+function metaSetSql(k,v){ const st=DB.prepare('INSERT OR REPLACE INTO app_meta VALUES (?,?)'); st.run([k,String(v)]); st.free(); }
+function metaGet(k,def){
+  if(MODE==='sqljs'){
+    const st=DB.prepare('SELECT meta_value FROM app_meta WHERE meta_key=?');
+    st.bind([k]);
+    const val=st.step()?String(st.get()[0]):(def||'');
+    st.free();
+    return val;
+  }
+  return (k in memMeta)?memMeta[k]:(def||'');
+}
+function metaSet(k,v){
+  if(MODE==='sqljs') metaSetSql(k,v); else memMeta[k]=String(v);
+  markDirty();
+}
+function markDirty(){ dirty=true; updateDirtyUI(); scheduleAutoSave(); }
+function updateDirtyUI(){ $('#dirtyDot').classList.toggle('show', dirty); }
+window.addEventListener('beforeunload',e=>{ if(dirty){ e.preventDefault(); e.returnValue=''; } });
+
+function sqlRows(sql,params){
+  const st=DB.prepare(sql); if(params) st.bind(params);
+  const out=[]; while(st.step()){ out.push(st.getAsObject()); } st.free(); return out;
+}
+function qAssets(f){
+  const conds=[], params=[];
+  if(f.q){ const pat='%'+likeEscape(f.q)+'%'; conds.push("(asset_class_no LIKE ? ESCAPE '\\' OR asset_manage_no LIKE ? ESCAPE '\\' OR item_name LIKE ? ESCAPE '\\' OR spec LIKE ? ESCAPE '\\' OR location LIKE ? ESCAPE '\\' OR actual_location LIKE ? ESCAPE '\\')"); params.push(pat,pat,pat,pat,pat,pat); }
+  if(f.status){ conds.push('status=?'); params.push(f.status); }
+  if(f.loc){ conds.push('(location=? OR actual_location=?)'); params.push(f.loc,f.loc); }
+  const where=conds.length?(' WHERE '+conds.join(' AND ')):'';
+  const total=sqlRows('SELECT COUNT(*) AS c FROM assets'+where, params.slice())[0].c;
+  const rows=sqlRows('SELECT * FROM assets'+where+' ORDER BY location, item_name, asset_class_no LIMIT ? OFFSET ?', params.concat([f.limit||60,f.offset||0]))
+    .map(r=>({no:r.asset_manage_no,cls:r.asset_class_no,name:r.item_name,spec:r.spec,date:r.acq_date,price:r.acq_price,qty:r.qty,unit:r.unit_price,loc:r.location,dept:r.dept_name,orig:r.orig_status,life:r.life_years,status:r.status,actual:r.actual_location,remark:r.remark}));
+  return {total,rows};
+}
+function memQAssets(f){
+  const q=(f.q||'').trim().toLowerCase();
+  let rows=memAssets.filter(a=>{
+    if(f.status && a.status!==f.status) return false;
+    if(f.loc && a.loc!==f.loc && a.actual!==f.loc) return false;
+    if(q && !(a.cls.toLowerCase().includes(q)||a.no.toLowerCase().includes(q)||a.name.toLowerCase().includes(q)||a.spec.toLowerCase().includes(q)||a.loc.toLowerCase().includes(q)||a.actual.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  rows.sort((x,y)=>(x.loc+'|'+x.name+'|'+x.cls).localeCompare(y.loc+'|'+y.name+'|'+y.cls,'ko'));
+  return {total:rows.length, rows:rows.slice(f.offset||0,(f.offset||0)+(f.limit||60))};
+}
+function queryAssets(f){ return MODE==='sqljs'?qAssets(f):memQAssets(f); }
+
+function getPhotoCountMap(nos){
+  const map=new Map();
+  if(!nos.length) return map;
+  if(MODE==='sqljs'){
+    const ph=nos.map(()=>'?').join(',');
+    for(const r of sqlRows('SELECT asset_manage_no AS no, COUNT(*) AS c FROM asset_photos WHERE asset_manage_no IN ('+ph+') GROUP BY asset_manage_no', nos)){
+      map.set(r.no, r.c);
+    }
+  }else{
+    const set=new Set(nos);
+    for(const p of memPhotos){ if(set.has(p.no)) map.set(p.no,(map.get(p.no)||0)+1); }
+  }
+  return map;
+}
+
+function getAsset(no){
+  if(MODE==='sqljs'){ const r=sqlRows('SELECT * FROM assets WHERE asset_manage_no=?',[no]); if(!r.length) return null; const x=r[0];
+    return {no:x.asset_manage_no,cls:x.asset_class_no,name:x.item_name,spec:x.spec,date:x.acq_date,price:x.acq_price,qty:x.qty,unit:x.unit_price,loc:x.location,dept:x.dept_name,orig:x.orig_status,life:x.life_years,status:x.status,actual:x.actual_location,remark:x.remark}; }
+  return memAssets.find(a=>a.no===no)||null;
+}
+function updateAsset(no,patch){
+  if(MODE==='sqljs'){
+    if(patch.status!==undefined){ const st=DB.prepare('UPDATE assets SET status=? WHERE asset_manage_no=?'); st.run([patch.status,no]); st.free(); }
+    if(patch.actual!==undefined){ const st=DB.prepare('UPDATE assets SET actual_location=? WHERE asset_manage_no=?'); st.run([patch.actual,no]); st.free(); }
+    if(patch.remark!==undefined){ const st=DB.prepare('UPDATE assets SET remark=? WHERE asset_manage_no=?'); st.run([patch.remark,no]); st.free(); }
+  }else{
+    const a=memAssets.find(x=>x.no===no); if(!a) return;
+    if(patch.status!==undefined)a.status=patch.status;
+    if(patch.actual!==undefined)a.actual=patch.actual;
+    if(patch.remark!==undefined)a.remark=patch.remark;
+  }
+  markDirty();
+}
+function addPhoto(no,type,bytes,w,h){
+  const at=new Date().toISOString();
+  if(MODE==='sqljs'){
+    const st=DB.prepare('INSERT INTO asset_photos(asset_manage_no,photo_type,image_blob,mime_type,file_size,width,height,captured_at) VALUES (?,?,?,?,?,?,?,?)');
+    st.run([no,type,bytes,'image/jpeg',bytes.length,w||0,h||0,at]); st.free();
+  }else{
+    memPhotos.push({id:memPhotoSeq++,no,type,bytes,mime:'image/jpeg',w:w||0,h:h||0,at});
+  }
+  markDirty();
+  return true;
+}
+function listPhotos(no){
+  if(MODE==='sqljs'){
+    return sqlRows('SELECT photo_id,photo_type,mime_type,file_size,width,height,captured_at,image_blob FROM asset_photos WHERE asset_manage_no=? ORDER BY photo_id',[no])
+      .map(r=>({id:r.photo_id,type:r.photo_type,mime:r.mime_type,size:r.file_size,w:r.width,h:r.height,at:r.captured_at,bytes:r.image_blob}));
+  }
+  return memPhotos.filter(p=>p.no===no).map(p=>({id:p.id,type:p.type,mime:p.mime,size:p.bytes.length,w:p.w,h:p.h,at:p.at,bytes:p.bytes}));
+}
+function deletePhoto(id){
+  if(MODE==='sqljs'){ const st=DB.prepare('DELETE FROM asset_photos WHERE photo_id=?'); st.run([id]); st.free(); }
+  else memPhotos=memPhotos.filter(p=>p.id!==id);
+  markDirty();
+}
+function globalCounts(){
+  if(MODE==='sqljs'){
+    const by={미확인:0,운용중:0,불용대상:0,위치변경:0};
+    for(const r of sqlRows('SELECT status, COUNT(*) AS c FROM assets GROUP BY status')){ by[r.status]=r.c; }
+    const tot=sqlRows('SELECT COUNT(*) AS c FROM assets')[0].c;
+    const ph=sqlRows('SELECT COUNT(*) AS c FROM asset_photos')[0].c;
+    const phA=sqlRows('SELECT COUNT(DISTINCT asset_manage_no) AS c FROM asset_photos')[0].c;
+    return {total:tot,by,photos:ph,photoAssets:phA};
+  }
+  const by={미확인:0,운용중:0,불용대상:0,위치변경:0};
+  for(const a of memAssets) by[a.status]=(by[a.status]||0)+1;
+  return {total:memAssets.length,by,photos:memPhotos.length,photoAssets:new Set(memPhotos.map(p=>p.no)).size};
+}
+function fetchAllAssets(){
+  if(MODE==='sqljs'){
+    return sqlRows('SELECT * FROM assets ORDER BY location, item_name, asset_class_no')
+      .map(r=>({no:r.asset_manage_no,cls:r.asset_class_no,name:r.item_name,spec:r.spec,date:r.acq_date,price:r.acq_price,qty:r.qty,unit:r.unit_price,loc:r.location,dept:r.dept_name,orig:r.orig_status,life:r.life_years,status:r.status,actual:r.actual_location,remark:r.remark}));
+  }
+  return memAssets.slice().sort((x,y)=>(x.loc+'|'+x.name+'|'+x.cls).localeCompare(y.loc+'|'+y.name+'|'+y.cls,'ko'));
+}
+function hwpxTargets(mode,photoOnly){
+  let rows=fetchAllAssets();
+  if(mode==='disposal') rows=rows.filter(a=>a.status==='불용대상');
+  else if(mode==='done') rows=rows.filter(a=>a.status!=='미확인');
+  else if(mode==='unchecked') rows=rows.filter(a=>a.status==='미확인');
+  if(photoOnly || mode==='allphoto'){
+    const pmap=getPhotoCountMap(rows.map(a=>a.no));
+    rows=rows.filter(a=>(pmap.get(a.no)||0)>0);
+  }
+  return rows;
+}
+function exportDbBytes(){ return MODE==='sqljs'?DB.export():null; }
+function exportJsonObj(){
+  const assets=fetchAllAssets();
+  const photos=[];
+  if(MODE==='sqljs'){
+    for(const r of sqlRows('SELECT * FROM asset_photos ORDER BY photo_id')){
+      photos.push({no:r.asset_manage_no,type:r.photo_type,mime:r.mime_type,w:r.width,h:r.height,at:r.captured_at,b64:bytesToB64(r.image_blob)});
+    }
+  }else{
+    for(const p of memPhotos) photos.push({no:p.no,type:p.type,mime:p.mime,w:p.w,h:p.h,at:p.at,b64:bytesToB64(p.bytes)});
+  }
+  return {kind:'smart-asset-backup',version:1,exportedAt:new Date().toISOString(),assets:assets.map(assetToRow),photos,meta:{기관명:metaGet('기관명',''),조사일자:metaGet('조사일자',''),작성부서:metaGet('작성부서',''),작성자:metaGet('작성자','')}};
+}
+function isSqliteBytes(bytes){
+  if(!bytes || bytes.length<16) return false;
+  const sig='SQLite format 3';
+  for(let i=0;i<sig.length;i++) if(bytes[i]!==sig.charCodeAt(i)) return false;
+  return true;
+}
+function importDbBytes(bytes){
+  if(MODE!=='sqljs') throw new Error('메모리 모드에서는 .db를 열 수 없습니다. JSON 백업을 불러와 주세요.');
+  if(!isSqliteBytes(bytes)) throw new Error('올바른 SQLite(.db) 파일이 아닙니다.');
+  const nd=new SQL.Database(bytes);
+  const chk=nd.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='assets'");
+  if(!chk.length){ nd.close(); throw new Error('assets 테이블이 없는 DB입니다.'); }
+  nd.run(COLS_PH); nd.run(COLS_META);
+  DB.close(); DB=nd;
+  dirty=false; updateDirtyUI();
+  refreshLocations();
+}
+function importJsonObj(obj){
+  if(!obj||obj.kind!=='smart-asset-backup'||!Array.isArray(obj.assets)) throw new Error('JSON 백업 형식이 아닙니다.');
+  if(MODE==='sqljs'){
+    DB.run('DELETE FROM asset_photos'); DB.run('DELETE FROM assets');
+    DB.run('BEGIN TRANSACTION');
+    const st=DB.prepare('INSERT INTO assets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    for(const r of obj.assets){ st.run([r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[9],r[10],r[11],r[12]||'미확인',r[13]||'',r[14]||'']); }
+    st.free();
+    const ps=DB.prepare('INSERT INTO asset_photos(asset_manage_no,photo_type,image_blob,mime_type,file_size,width,height,captured_at) VALUES (?,?,?,?,?,?,?,?)');
+    for(const p of (obj.photos||[])){ const bytes=b64ToBytes(p.b64); ps.run([p.no,p.type,bytes,p.mime||'image/jpeg',bytes.length,p.w||0,p.h||0,p.at||'']); }
+    ps.free(); DB.run('COMMIT');
+  }else{
+    memAssets=obj.assets.map(rowToAssetFull);
+    memPhotos=[]; memPhotoSeq=1;
+    for(const p of (obj.photos||[])){ memPhotos.push({id:memPhotoSeq++,no:p.no,type:p.type,bytes:b64ToBytes(p.b64),mime:p.mime||'image/jpeg',w:p.w||0,h:p.h||0,at:p.at||''}); }
+  }
+  if(obj.meta){
+    for(const k of ['기관명','조사일자','작성부서','작성자']){
+      if(obj.meta[k]){ if(MODE==='sqljs') metaSetSql(k,obj.meta[k]); else memMeta[k]=String(obj.meta[k]); }
+    }
+  }
+  dirty=false; updateDirtyUI();
+  refreshLocations();
+}
+function rowToAssetFull(r){
+  const a=rowToAsset(r); a.status=r[12]||'미확인'; a.actual=r[13]||''; a.remark=r[14]||''; return a;
+}
+
+/* ===== 이미지 처리 (EXIF 방향 반영 + Blob URL 누수 방지) ===== */
+async function processImageFile(file){
+  let bmp=null, tmpUrl=null;
+  try{
+    try{ bmp=await createImageBitmap(file,{imageOrientation:'from-image'}); }
+    catch(e){ try{ bmp=await createImageBitmap(file); }catch(e2){ bmp=null; } }
+    if(!bmp){
+      const imgEl=new Image();
+      tmpUrl=URL.createObjectURL(file);
+      await new Promise((res,rej)=>{ imgEl.onload=res; imgEl.onerror=()=>rej(new Error('이미지 디코딩 실패')); imgEl.src=tmpUrl; });
+      bmp=imgEl;
+    }
+    const sw=bmp.naturalWidth||bmp.width, sh=bmp.naturalHeight||bmp.height, MAX=1280;
+    const scale=Math.min(1, MAX/Math.max(sw,sh));
+    const w=Math.max(1,Math.round(sw*scale)), h=Math.max(1,Math.round(sh*scale));
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle='#FFFFFF'; ctx.fillRect(0,0,w,h);
+    ctx.drawImage(bmp,0,0,w,h);
+    const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.8));
+    if(!blob) throw new Error('이미지 변환 실패');
+    return {bytes:new Uint8Array(await blob.arrayBuffer()), w, h};
+  }finally{
+    if(bmp && typeof bmp.close==='function') try{bmp.close();}catch(e){}
+    if(tmpUrl) URL.revokeObjectURL(tmpUrl);
+  }
+}
+
+/* ===== 화면 상태 & URL 관리 ===== */
+const PAGE=60;
+let currentNo=null, curPhotoType='전체외형', listOffset=0, listTotal=0, loadingList=false;
+let locations=[], activePhotoUrls=[], viewerBlobUrl=null;
+
+function revokePhotoUrls(){
+  while(activePhotoUrls.length) URL.revokeObjectURL(activePhotoUrls.pop());
+}
+function closeViewer(){
+  $('#viewer').classList.remove('open');
+  $('#viewerImg').removeAttribute('src');
+  if(viewerBlobUrl){ URL.revokeObjectURL(viewerBlobUrl); viewerBlobUrl=null; }
+}
+function refreshLocations(){
+  const set=new Set();
+  for(const a of fetchAllAssets()){ if(a.loc) set.add(a.loc); if(a.actual) set.add(a.actual); }
+  locations=[...set].sort((a,b)=>a.localeCompare(b,'ko'));
+  const fLoc=$('#fLoc'), cur=fLoc.value;
+  fLoc.innerHTML='<option value="">전체 장소</option>';
+  for(const l of locations){ const o=document.createElement('option'); o.value=l; o.textContent=l; fLoc.appendChild(o); }
+  fLoc.value=locations.includes(cur)?cur:'';
+  const dl=$('#locList'); dl.innerHTML='';
+  for(const l of locations){ const o=document.createElement('option'); o.value=l; dl.appendChild(o); }
+}
+function renderStats(){
+  const c=globalCounts();
+  const done=Math.max(0, c.total-(c.by['미확인']||0));
+  const pct=c.total?Math.round(done*100/c.total):0;
+  $('#progPill').textContent=pct+'% ('+done.toLocaleString('ko-KR')+'/'+c.total.toLocaleString('ko-KR')+')';
+  $('#progFill').style.width=pct+'%';
+  $('#orgLabel').textContent=(metaGet('기관명','')||BUILD_META.org||'학교')+' · '+c.total.toLocaleString('ko-KR')+'건 · 사진 '+c.photoAssets.toLocaleString('ko-KR')+'건';
+
+  const curStatus=$('#fStatus').value;
+  const wrap=$('#statsChips'); wrap.innerHTML='';
+  const defs=[
+    ['전체', c.total.toLocaleString('ko-KR'), ''],
+    ['미확인', (c.by['미확인']||0).toLocaleString('ko-KR'), '미확인'],
+    ['운용중', (c.by['운용중']||0).toLocaleString('ko-KR'), '운용중'],
+    ['불용대상', (c.by['불용대상']||0).toLocaleString('ko-KR'), '불용대상'],
+    ['위치변경', (c.by['위치변경']||0).toLocaleString('ko-KR'), '위치변경'],
+    ['사진', c.photos.toLocaleString('ko-KR')+'장', 'photo_modal']
+  ];
+  for(const [label,val,st] of defs){
+    const b=document.createElement('button'); b.type='button'; b.className='chip';
+    if(st==='photo_modal'){ b.classList.add('photo-chip'); }
+    else if(curStatus===st){ b.classList.add('on'); b.setAttribute('aria-selected','true'); }
+    const bold=document.createElement('b'); bold.textContent=val; b.appendChild(bold);
+    b.appendChild(document.createTextNode(' '+label));
+    b.addEventListener('click',()=>{
+      if(st==='photo_modal'){ $('#hwMode').value='allphoto'; openHwpx(); return; }
+      $('#fStatus').value=st;
+      renderStats();
+      refreshList();
+    });
+    wrap.appendChild(b);
+  }
+}
+function curFilters(){ return {q:$('#q').value.trim(), status:$('#fStatus').value, loc:$('#fLoc').value}; }
+function refreshList(){ listOffset=0; $('#list').innerHTML=''; loadMore(true); }
+async function loadMore(){
+  if(loadingList) return; loadingList=true;
+  const f=curFilters();
+  const res=queryAssets({q:f.q,status:f.status,loc:f.loc,limit:PAGE,offset:listOffset});
+  listTotal=res.total;
+  const list=$('#list');
+  if(listOffset===0 && res.rows.length===0){
+    const emp=document.createElement('div'); emp.className='empty-state';
+    const h3=document.createElement('h3'); h3.textContent='조건에 맞는 물품이 없습니다';
+    const p=document.createElement('p'); p.textContent='검색어 또는 상태·장소 필터를 초기화해 다시 조회해 보세요.';
+    const btn=document.createElement('button'); btn.type='button'; btn.className='btn small'; btn.textContent='필터 초기화';
+    btn.addEventListener('click',()=>{ $('#q').value=''; $('#btnClearQ').classList.remove('show'); $('#fStatus').value=''; $('#fLoc').value=''; renderStats(); refreshList(); });
+    emp.appendChild(h3); emp.appendChild(p); emp.appendChild(btn);
+    list.appendChild(emp);
+  }else{
+    const pmap=getPhotoCountMap(res.rows.map(a=>a.no));
+    const frag=document.createDocumentFragment();
+    for(const a of res.rows){
+      const pc=pmap.get(a.no)||0;
+      const btn=document.createElement('button'); btn.type='button'; btn.className='row';
+      const t1=document.createElement('div'); t1.className='t1';
+      const nameEl=document.createElement('div'); nameEl.className='name'; nameEl.textContent=a.name||'(품명 없음)';
+      const badges=document.createElement('span'); badges.className='badges';
+      if(pc>0){ const s=document.createElement('span'); s.className='photoct'; s.textContent='사진 '+pc; badges.appendChild(s); }
+      const badge=document.createElement('span'); badge.className='badge '+a.status; badge.textContent=a.status;
+      badges.appendChild(badge);
+      t1.appendChild(nameEl); t1.appendChild(badges); btn.appendChild(t1);
+
+      if(a.spec){ const spec=document.createElement('div'); spec.className='spec'; spec.textContent=a.spec; btn.appendChild(spec); }
+      const meta=document.createElement('div'); meta.className='meta';
+      const locTxt=a.actual||a.loc||'장소 미등록';
+      const parts=[a.cls||'', locTxt, a.dept||'-', a.date||'', fmtWon(a.price)+'원'].filter(Boolean);
+      meta.textContent=parts.join(' · ');
+      btn.appendChild(meta);
+      btn.addEventListener('click',()=>openDetail(a.no));
+      frag.appendChild(btn);
+    }
+    list.appendChild(frag);
+  }
+  listOffset+=res.rows.length;
+  $('#qInfo').textContent=res.total.toLocaleString('ko-KR')+'건 조회 · '+listOffset.toLocaleString('ko-KR')+'건 표시'+(res.total>listOffset?' · 아래로 스크롤하여 더 보기':'');
+  $('#moreWrap').style.display=res.total>listOffset?'block':'none';
+  loadingList=false;
+}
+
+function flushDetailInputs(){
+  if(!currentNo) return;
+  const a=getAsset(currentNo); if(!a) return;
+  const loc=$('#dActualLoc').value.trim();
+  const rem=$('#dRemark').value;
+  const patch={};
+  if(loc!==(a.actual||'')) patch.actual=loc;
+  if(rem!==(a.remark||'')) patch.remark=rem;
+  if(patch.actual!==undefined || patch.remark!==undefined){
+    updateAsset(currentNo, patch);
+    refreshListQuiet();
+  }
+}
+function openDetail(no){
+  currentNo=no;
+  renderDetail();
+  $('#detailOverlay').classList.add('open');
+  lockBodyScroll();
+}
+function closeDetail(){
+  flushDetailInputs();
+  revokePhotoUrls();
+  $('#detailOverlay').classList.remove('open');
+  currentNo=null;
+  unlockBodyScroll();
+}
+function syncReasonChips(){
+  const cur=$('#dRemark').value||'';
+  for(const c of document.querySelectorAll('#reasonChips .rchip')){
+    c.classList.toggle('on', cur.includes(c.dataset.reason));
+  }
+}
+function renderDetail(){
+  const a=getAsset(currentNo); if(!a) return;
+  $('#dTitle').textContent=a.name||'(품명 없음)';
+  $('#dSub').textContent=a.spec||'';
+  const info=$('#dInfo'); info.innerHTML='';
+  const items=[
+    ['목록번호', a.cls||'-'],
+    ['관리번호', a.no||'-'],
+    ['취득일자', a.date||'-'],
+    ['취득금액', fmtWon(a.price)+'원 (단가 '+fmtWon(a.unit)+'원 × '+a.qty+')'],
+    ['등록 장소', a.loc||'미등록'],
+    ['운용부서', a.dept||'-'],
+    ['원 진행상태', a.orig||'-'],
+    ['내용연수', a.life?a.life+'년':'-']
+  ];
+  for(const [k,v] of items){
+    const dt=document.createElement('dt'); dt.textContent=k;
+    const dd=document.createElement('dd'); dd.textContent=v;
+    info.appendChild(dt); info.appendChild(dd);
+  }
+  for(const b of document.querySelectorAll('#statusSeg button')){
+    b.className=b.dataset.st===a.status?('on-'+b.dataset.st):'';
+  }
+  if(document.activeElement!==$('#dActualLoc')) $('#dActualLoc').value=a.actual||'';
+  if(document.activeElement!==$('#dRemark')) $('#dRemark').value=a.remark||'';
+  syncReasonChips();
+  renderPhotos();
+}
+function renderPhotos(){
+  revokePhotoUrls();
+  const grid=$('#photoGrid'); grid.innerHTML='';
+  const photos=listPhotos(currentNo);
+  $('#photoCountLabel').textContent=photos.length+'장';
+  for(const p of photos){
+    const url=URL.createObjectURL(new Blob([p.bytes],{type:p.mime||'image/jpeg'}));
+    activePhotoUrls.push(url);
+    const d=document.createElement('div'); d.className='ph';
+    const img=document.createElement('img'); img.src=url; img.alt=p.type; img.width=320; img.height=240;
+    img.addEventListener('click',()=>{
+      if(viewerBlobUrl) URL.revokeObjectURL(viewerBlobUrl);
+      viewerBlobUrl=URL.createObjectURL(new Blob([p.bytes],{type:p.mime||'image/jpeg'}));
+      $('#viewerImg').src=viewerBlobUrl;
+      $('#viewer').classList.add('open');
+    });
+    const tag=document.createElement('span'); tag.className='pt'; tag.textContent=p.type;
+    const del=document.createElement('button'); del.type='button'; del.className='del'; del.setAttribute('aria-label',p.type+' 사진 삭제');
+    del.innerHTML='<svg class="ico ico-sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+    del.addEventListener('click',ev=>{
+      ev.stopPropagation();
+      if(confirm('이 사진을 삭제할까요?')){ deletePhoto(p.id); renderPhotos(); renderStats(); refreshListQuiet(); toast('사진을 삭제했습니다'); }
+    });
+    d.appendChild(img); d.appendChild(tag); d.appendChild(del);
+    grid.appendChild(d);
+  }
+  if(!photos.length){
+    const m=document.createElement('div'); m.className='muted'; m.style.gridColumn='1 / -1';
+    m.textContent='아직 촬영한 사진이 없습니다. 하단 [카메라 촬영] 또는 [갤러리]로 추가하세요.';
+    grid.appendChild(m);
+  }
+}
+async function handlePickedFiles(fileList,no,type){
+  const files=[...fileList].filter(isImageFile);
+  if(!files.length){ toast('이미지 파일을 선택해 주세요'); return; }
+  let ok=0;
+  for(const f of files){
+    try{ const r=await processImageFile(f); addPhoto(no,type,r.bytes,r.w,r.h); ok++; }
+    catch(e){ console.warn(e); }
+  }
+  toast(ok?('사진 '+ok+'장을 저장했습니다'):'사진 저장에 실패했습니다. 다른 사진으로 다시 시도해 주세요.');
+  if(currentNo===no) renderPhotos();
+  renderStats();
+  refreshListQuiet();
+}
+
+/* ===== HWPX 생성 엔진 (한컴 OWPML 표준 + 행정업무운영편람 표기법) ===== */
+const HP_NS='http://www.hancom.co.kr/hwpml/2011/paragraph';
+const HS_NS='http://www.hancom.co.kr/hwpml/2011/section';
+const HC_NS='http://www.hancom.co.kr/hwpml/2011/core';
+const HH_NS='http://www.hancom.co.kr/hwpml/2011/head';
+const OPF_NS='http://www.idpf.org/2007/opf/';
+// 가로 A4 (폭 84186 - 좌우여백 6000 = 본문폭 78186) → 표 총폭 78,000 균형 배분
+const COLS=[2600,9000,7200,9800,5800,2800,5800,6200,5400,4200,6800,12400];
+const COL_TITLES=['순','물품목록번호','품명','규격','취득일자','수량','취득금액','보관장소','운용부서','상태','불용사유/비고','사진'];
+
+function hxp(doc,tag,attrs){
+  const el=doc.createElementNS(HP_NS,tag);
+  if(attrs) for(const k in attrs) el.setAttribute(k,String(attrs[k]));
+  return el;
+}
+function parseXml(str){ return new DOMParser().parseFromString(str,'application/xml'); }
+function appendBorderFill(hdrDoc, borderColor, fillColor){
+  const bfs=hdrDoc.getElementsByTagName('hh:borderFills')[0];
+  if(!bfs) return null;
+  let maxId=0;
+  for(const el of bfs.getElementsByTagName('hh:borderFill')){
+    const id=parseInt(el.getAttribute('id')||'0',10);
+    if(id>maxId) maxId=id;
+  }
+  const newId=String(maxId+1);
+  const bf=hdrDoc.createElementNS(HH_NS,'hh:borderFill');
+  bf.setAttribute('id',newId); bf.setAttribute('threeD','0'); bf.setAttribute('shadow','0');
+  bf.setAttribute('centerLine','NONE'); bf.setAttribute('breakCellSeparateLine','0');
+  const slash=hdrDoc.createElementNS(HH_NS,'hh:slash');
+  slash.setAttribute('type','NONE'); slash.setAttribute('Crooked','0'); slash.setAttribute('isCounter','0');
+  bf.appendChild(slash);
+  const bslash=hdrDoc.createElementNS(HH_NS,'hh:backSlash');
+  bslash.setAttribute('type','NONE'); bslash.setAttribute('Crooked','0'); bslash.setAttribute('isCounter','0');
+  bf.appendChild(bslash);
+  for(const side of ['hh:leftBorder','hh:rightBorder','hh:topBorder','hh:bottomBorder']){
+    const b=hdrDoc.createElementNS(HH_NS,side);
+    b.setAttribute('type','SOLID'); b.setAttribute('width','0.12 mm'); b.setAttribute('color',borderColor);
+    bf.appendChild(b);
+  }
+  if(fillColor){
+    const fb=hdrDoc.createElementNS(HC_NS,'hc:fillBrush');
+    const wb=hdrDoc.createElementNS(HC_NS,'hc:winBrush');
+    wb.setAttribute('faceColor',fillColor); wb.setAttribute('hatchColor','#000000'); wb.setAttribute('alpha','0');
+    fb.appendChild(wb); bf.appendChild(fb);
+  }
+  bfs.appendChild(bf);
+  bfs.setAttribute('itemCnt', String(bfs.getElementsByTagName('hh:borderFill').length));
+  return newId;
+}
+function pickStyles(hdrDoc){
+  const charPrs=[...hdrDoc.getElementsByTagName('hh:charPr')].map(el=>({
+    id:el.getAttribute('id'),
+    h:parseInt(el.getAttribute('height')||'0',10),
+    bold:el.getElementsByTagName('hh:bold').length>0,
+    color:(el.getAttribute('textColor')||'#000000').toUpperCase()
+  })).filter(c=>c.color==='#000000');
+  const byH=h=>charPrs.filter(c=>c.h===h);
+  const pick=(list,preferBold)=>{
+    if(!list.length) return null;
+    if(preferBold){ const b=list.find(c=>c.bold); if(b) return b.id; }
+    const nb=list.find(c=>!c.bold);
+    return (nb||list[0]).id;
+  };
+  const maxH=Math.max.apply(null,charPrs.map(c=>c.h).concat([0]));
+  const titleId=pick(charPrs.filter(c=>c.h===maxH),true)||'0';
+  const subId=pick(byH(1200),false)||pick(byH(1100),true)||titleId;
+  const headId=pick(byH(900),true)||pick(byH(1000),true)||'0';
+  const bodyId=pick(byH(900),false)||'0';
+  const smallId=pick(byH(800),false)||bodyId;
+  const paraPrs=[...hdrDoc.getElementsByTagName('hh:paraPr')].map(el=>{
+    const al=el.getElementsByTagName('hh:align')[0];
+    const mg=el.getElementsByTagName('hh:margin')[0];
+    let leftMg=0;
+    if(mg){ const ln=mg.getElementsByTagName('hc:left')[0]; if(ln) leftMg=parseInt(ln.getAttribute('value')||'0',10); }
+    return {id:el.getAttribute('id'),align:al?al.getAttribute('horizontal'):'',zeroMargin:leftMg===0};
+  });
+  const paraBy=a=>{
+    const clean=paraPrs.find(p=>p.align===a && p.zeroMargin);
+    if(clean) return clean.id;
+    const any=paraPrs.find(p=>p.align===a);
+    return any?any.id:'0';
+  };
+  const cellBorderId=appendBorderFill(hdrDoc,'#475569',null)||'4';
+  const headBorderId=appendBorderFill(hdrDoc,'#334155','#EDF2F7')||cellBorderId;
+  return {
+    title:titleId, sub:subId, head:headId, body:bodyId, small:smallId,
+    paraCenter:paraBy('CENTER'), paraLeft:paraBy('LEFT'), paraRight:paraBy('RIGHT'),
+    border:cellBorderId, headBorder:headBorderId
+  };
+}
+function oneLine(v){ return String(v==null?'':v).replace(/\s+/g,' ').trim(); }
+
+let uidSeq=3000000000;
+function uid(){ return ++uidSeq; }
+
+function makeTextPara(doc,charPr,paraPr,text){
+  const p=hxp(doc,'hp:p',{id:uid(),paraPrIDRef:paraPr,styleIDRef:0,pageBreak:0,columnBreak:0,merged:0});
+  const run=hxp(doc,'hp:run',{charPrIDRef:charPr});
+  const t=hxp(doc,'hp:t'); t.textContent=text;
+  run.appendChild(t); p.appendChild(run);
+  return p;
+}
+function makePic(doc,binaryId,dispW,dispH,orgW,orgH,comment){
+  const sx=(dispW/orgW).toFixed(6), sy=(dispH/orgH).toFixed(6);
+  const pic=hxp(doc,'hp:pic',{id:uid(),zOrder:0,numberingType:'PICTURE',textWrap:'TOP_AND_BOTTOM',textFlow:'BOTH_SIDES',lock:0,dropcapstyle:'None',href:'',groupLevel:0,instid:uid(),reverse:0});
+  const add=(tag,attrs,parent)=>{ const e=hxp(doc,tag,attrs); (parent||pic).appendChild(e); return e; };
+  add('hp:offset',{x:0,y:0});
+  add('hp:orgSz',{width:orgW,height:orgH});
+  add('hp:curSz',{width:dispW,height:dispH});
+  add('hp:flip',{horizontal:0,vertical:0});
+  add('hp:rotationInfo',{angle:0,centerX:Math.round(orgW/2),centerY:Math.round(orgH/2),rotateimage:1});
+  const ri=add('hp:renderingInfo',{});
+  const mat=(tag,e1,e5)=>{ const m=doc.createElementNS(HC_NS,tag); m.setAttribute('e1',String(e1));m.setAttribute('e2','0');m.setAttribute('e3','0');m.setAttribute('e4','0');m.setAttribute('e5',String(e5));m.setAttribute('e6','0'); return m; };
+  ri.appendChild(mat('hc:transMatrix',1,1));
+  ri.appendChild(mat('hc:scaMatrix',sx,sy));
+  ri.appendChild(mat('hc:rotMatrix',1,1));
+  const imgRect=add('hp:imgRect',{});
+  const pt=(tag,x,y)=>{ const e=doc.createElementNS(HC_NS,tag); e.setAttribute('x',x); e.setAttribute('y',y); imgRect.appendChild(e); };
+  pt('hc:pt0',0,0); pt('hc:pt1',orgW,0); pt('hc:pt2',orgW,orgH); pt('hc:pt3',0,orgH);
+  add('hp:imgClip',{left:0,right:orgW,top:0,bottom:orgH});
+  add('hp:inMargin',{left:0,right:0,top:0,bottom:0});
+  add('hp:imgDim',{dimwidth:orgW,dimheight:orgH});
+  const ci=doc.createElementNS(HC_NS,'hc:img');
+  ci.setAttribute('binaryItemIDRef',binaryId); ci.setAttribute('bright','0'); ci.setAttribute('contrast','0'); ci.setAttribute('effect','REAL_PIC'); ci.setAttribute('alpha','0');
+  pic.appendChild(ci);
+  add('hp:effects',{});
+  add('hp:sz',{width:dispW,widthRelTo:'ABSOLUTE',height:dispH,heightRelTo:'ABSOLUTE',protect:0});
+  add('hp:pos',{treatAsChar:1,affectLSpacing:0,flowWithText:1,allowOverlap:0,holdAnchorAndSO:0,vertRelTo:'PARA',horzRelTo:'PARA',vertAlign:'TOP',horzAlign:'LEFT',vertOffset:0,horzOffset:0});
+  add('hp:outMargin',{left:0,right:0,top:0,bottom:0});
+  const sc=add('hp:shapeComment',{}); sc.textContent=comment||'그림입니다.';
+  return pic;
+}
+function makeCell(doc,borderFillId,colAddr,rowAddr,width,height,isHeader,vAlign,paras){
+  const tc=hxp(doc,'hp:tc',{name:'',header:isHeader?1:0,hasMargin:0,protect:0,editable:0,dirty:0,borderFillIDRef:borderFillId});
+  const sub=hxp(doc,'hp:subList',{id:'',textDirection:'HORIZONTAL',lineWrap:'BREAK',vertAlign:vAlign||'CENTER',linkListIDRef:0,linkListNextIDRef:0,textWidth:0,textHeight:0,hasTextRef:0,hasNumRef:0});
+  for(const p of paras) sub.appendChild(p);
+  tc.appendChild(sub);
+  tc.appendChild(hxp(doc,'hp:cellAddr',{colAddr:colAddr,rowAddr:rowAddr}));
+  tc.appendChild(hxp(doc,'hp:cellSpan',{colSpan:1,rowSpan:1}));
+  tc.appendChild(hxp(doc,'hp:cellSz',{width:width,height:height}));
+  tc.appendChild(hxp(doc,'hp:cellMargin',{left:141,right:141,top:113,bottom:113}));
+  return tc;
+}
+function repPhoto(photos){
+  const order=['전체외형','분류스티커','파손부위'];
+  for(const t of order){ const f=photos.find(p=>p.type===t); if(f) return f; }
+  return photos[0]||null;
+}
+const PHOTO_BOX_W=11400, PHOTO_BOX_H=7800;
+
+async function buildHwpxBlob(rows,meta,progressCb){
+  const tplBytes=b64ToBytes(EMBED_HWPX_B64);
+  const tz=await JSZip.loadAsync(tplBytes);
+  const headerXml=await tz.file('Contents/header.xml').async('string');
+  const tplSectionXml=await tz.file('Contents/section0.xml').async('string');
+  const tplHpfXml=await tz.file('Contents/content.hpf').async('string');
+
+  const hdrDoc=parseXml(headerXml);
+  const styles=pickStyles(hdrDoc);
+  const tplSecDoc=parseXml(tplSectionXml);
+
+  const secDoc=parseXml(tplSectionXml);
+  const root=secDoc.documentElement;
+  while(root.firstChild) root.removeChild(root.firstChild);
+
+  // secPr 이식 (첫 문단 첫 run) + 한컴 OWPML 표준 가로 A4 (세로 기준 치수 + landscape="NARROWLY")
+  let secPr=null, colCtrl=null;
+  {
+    const firstP=tplSecDoc.getElementsByTagName('hp:p')[0];
+    if(firstP){
+      const sp=firstP.getElementsByTagName('hp:secPr')[0];
+      if(sp) secPr=secDoc.importNode(sp,true);
+      const cp=firstP.getElementsByTagName('hp:ctrl')[0];
+      if(cp) colCtrl=secDoc.importNode(cp,true);
+    }
+  }
+  if(secPr){
+    const pagePr=secPr.getElementsByTagName('hp:pagePr')[0];
+    if(pagePr){
+      pagePr.setAttribute('landscape','NARROWLY');
+      pagePr.setAttribute('width','59528'); pagePr.setAttribute('height','84186');
+      pagePr.setAttribute('gutterType','LEFT_ONLY');
+      const margin=pagePr.getElementsByTagName('hp:margin')[0];
+      if(margin){
+        margin.setAttribute('header','2000'); margin.setAttribute('footer','2000'); margin.setAttribute('gutter','0');
+        margin.setAttribute('left','3000'); margin.setAttribute('right','3000');
+        margin.setAttribute('top','3200'); margin.setAttribute('bottom','2800');
+      }
+    }
+  }
+  const makeFirstPara=(charPr)=>{
+    const p=hxp(secDoc,'hp:p',{id:uid(),paraPrIDRef:styles.paraCenter,styleIDRef:0,pageBreak:0,columnBreak:0,merged:0});
+    const run=hxp(secDoc,'hp:run',{charPrIDRef:charPr});
+    if(secPr) run.appendChild(secPr);
+    if(colCtrl) run.appendChild(colCtrl);
+    const run2=hxp(secDoc,'hp:run',{charPrIDRef:charPr});
+    p.appendChild(run); p.appendChild(run2);
+    return {p,run:run2};
+  };
+
+  // 제목부 (기관명 12pt → 문서제목 20pt 굵게 → 조사정보줄)
+  const orgText=oneLine(meta.org||BUILD_META.org||'인천광역시교육청 미추홀학교');
+  const dateTxt=fmtOfficialDate(meta.date||todayStr());
+  const title1=makeFirstPara(styles.sub);
+  { const t=hxp(secDoc,'hp:t'); t.textContent=orgText; title1.run.appendChild(t); }
+  root.appendChild(title1.p);
+
+  root.appendChild(makeTextPara(secDoc,styles.title,styles.paraCenter,'불용물품 사진대장'));
+  const subLine=[
+    dateTxt?('조사일자: '+dateTxt):'',
+    meta.dept?('작성부서: '+oneLine(meta.dept)):'',
+    meta.name?('작성자: '+oneLine(meta.name)):'',
+    '대상: '+rows.length+'건'
+  ].filter(Boolean).join(' · ');
+  root.appendChild(makeTextPara(secDoc,styles.body,styles.paraCenter,subLine));
+  root.appendChild(makeTextPara(secDoc,styles.small,styles.paraLeft,''));
+
+  // 표 준비: 사진 픽셀 크기 확보
+  const rowData=[];
+  let imgSeq=0;
+  const zipPhotos=[];
+  for(let i=0;i<rows.length;i++){
+    const a=rows[i];
+    const photos=listPhotos(a.no);
+    const rep=repPhoto(photos);
+    let photoInfo=null;
+    if(rep){
+      const nw=rep.w||1280, nh=rep.h||960;
+      const orgW=Math.max(1,Math.round(nw*75)), orgH=Math.max(1,Math.round(nh*75));
+      let dispW=PHOTO_BOX_W, dispH=Math.round(dispW*nh/nw);
+      if(dispH>PHOTO_BOX_H){ dispH=PHOTO_BOX_H; dispW=Math.round(dispH*nw/nh); }
+      imgSeq++;
+      const id='image'+imgSeq;
+      zipPhotos.push({name:'BinData/'+id+'.jpg', bytes:rep.bytes});
+      photoInfo={id,dispW,dispH,orgW,orgH,extra:photos.length-1,repType:rep.type};
+    }
+    rowData.push({a,photoInfo});
+    if(progressCb && i%20===0) progressCb('사진 준비 중… '+i+'/'+rows.length);
+  }
+
+  const HEAD_H=1800;
+  const dataHs=rowData.map(rd=>rd.photoInfo?Math.max(2400,rd.photoInfo.dispH+900):2200);
+  const tblH=HEAD_H+dataHs.reduce((s,x)=>s+x,0);
+  const tblW=COLS.reduce((s,x)=>s+x,0);
+
+  const tblP=hxp(secDoc,'hp:p',{id:uid(),paraPrIDRef:styles.paraCenter,styleIDRef:0,pageBreak:0,columnBreak:0,merged:0});
+  const tblRun=hxp(secDoc,'hp:run',{charPrIDRef:styles.body});
+  const tbl=hxp(secDoc,'hp:tbl',{id:uid(),zOrder:0,numberingType:'TABLE',textWrap:'TOP_AND_BOTTOM',textFlow:'BOTH_SIDES',lock:0,dropcapstyle:'None',pageBreak:'CELL',repeatHeader:1,rowCnt:rows.length+1,colCnt:COLS.length,cellSpacing:0,borderFillIDRef:styles.border,noAdjust:1});
+  tbl.appendChild(hxp(secDoc,'hp:sz',{width:tblW,widthRelTo:'ABSOLUTE',height:tblH,heightRelTo:'ABSOLUTE',protect:0}));
+  tbl.appendChild(hxp(secDoc,'hp:pos',{treatAsChar:0,affectLSpacing:0,flowWithText:1,allowOverlap:0,holdAnchorAndSO:0,vertRelTo:'PARA',horzRelTo:'PARA',vertAlign:'TOP',horzAlign:'CENTER',vertOffset:0,horzOffset:0}));
+  tbl.appendChild(hxp(secDoc,'hp:outMargin',{left:0,right:0,top:141,bottom:141}));
+  tbl.appendChild(hxp(secDoc,'hp:inMargin',{left:141,right:141,top:113,bottom:113}));
+
+  // 헤더행 (음영 배경 + 9pt 굵게 + 중앙정렬)
+  {
+    const tr=hxp(secDoc,'hp:tr');
+    COL_TITLES.forEach((title,ci)=>{
+      tr.appendChild(makeCell(secDoc,styles.headBorder,ci,0,COLS[ci],HEAD_H,true,'CENTER',[makeTextPara(secDoc,styles.head,styles.paraCenter,title)]));
+    });
+    tbl.appendChild(tr);
+  }
+  // 데이터행
+  const centerCols=new Set([0,1,4,5,9]);
+  const smallCols=new Set([1,4]);
+  rowData.forEach((rd,ri)=>{
+    const a=rd.a, r=ri+1, H=dataHs[ri];
+    const vals=[
+      String(ri+1),
+      oneLine(a.cls),
+      oneLine(a.name),
+      oneLine(a.spec),
+      fmtOfficialDate(a.date),
+      String(a.qty||''),
+      fmtWon(a.price),
+      oneLine(a.actual||a.loc),
+      oneLine(a.dept),
+      oneLine(a.status),
+      oneLine(a.remark||a.orig)
+    ];
+    const tr=hxp(secDoc,'hp:tr');
+    vals.forEach((v,ci)=>{
+      const paraPr=(ci===6)?styles.paraRight:(centerCols.has(ci)?styles.paraCenter:styles.paraLeft);
+      const charPr=smallCols.has(ci)?styles.small:styles.body;
+      tr.appendChild(makeCell(secDoc,styles.border,ci,r,COLS[ci],H,false,'CENTER',[makeTextPara(secDoc,charPr,paraPr,v)]));
+    });
+    // 사진 셀
+    const cellParas=[];
+    if(rd.photoInfo){
+      const pp=hxp(secDoc,'hp:p',{id:uid(),paraPrIDRef:styles.paraCenter,styleIDRef:0,pageBreak:0,columnBreak:0,merged:0});
+      const run=hxp(secDoc,'hp:run',{charPrIDRef:styles.small});
+      run.appendChild(makePic(secDoc,rd.photoInfo.id,rd.photoInfo.dispW,rd.photoInfo.dispH,rd.photoInfo.orgW,rd.photoInfo.orgH,(a.name||'물품')+' 사진 ('+rd.photoInfo.repType+')'));
+      pp.appendChild(run); cellParas.push(pp);
+      const cap=rd.photoInfo.extra>0?(rd.photoInfo.repType+' 외 '+rd.photoInfo.extra+'장'):rd.photoInfo.repType;
+      cellParas.push(makeTextPara(secDoc,styles.small,styles.paraCenter,cap));
+    }else{
+      cellParas.push(makeTextPara(secDoc,styles.small,styles.paraCenter,'사진 없음'));
+    }
+    tr.appendChild(makeCell(secDoc,styles.border,COLS.length-1,r,COLS[COLS.length-1],H,false,'CENTER',cellParas));
+    tbl.appendChild(tr);
+  });
+  tblRun.appendChild(tbl); tblP.appendChild(tblRun);
+  root.appendChild(tblP);
+  root.appendChild(makeTextPara(secDoc,styles.body,styles.paraLeft,''));
+
+  const serializeDoc=(doc)=>{ let x=new XMLSerializer().serializeToString(doc); x=x.replace(/^\s*<\?xml[\s\S]*?\?>/,''); return '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>'+x; };
+  const sectionXml=serializeDoc(secDoc);
+  const headerOut=serializeDoc(hdrDoc);
+
+  // content.hpf 매니페스트 갱신
+  const hpfDoc=parseXml(tplHpfXml);
+  const manifest=hpfDoc.getElementsByTagName('opf:manifest')[0];
+  if(manifest){
+    const toRemove=[];
+    for(const el of manifest.getElementsByTagName('opf:item')){
+      const href=el.getAttribute('href')||'';
+      if(href.indexOf('BinData/')===0) toRemove.push(el);
+    }
+    for(const el of toRemove) manifest.removeChild(el);
+    for(const zp of zipPhotos){
+      const it=hpfDoc.createElementNS(OPF_NS,'opf:item');
+      it.setAttribute('id',zp.name.slice('BinData/'.length).replace(/\..*$/,''));
+      it.setAttribute('href',zp.name);
+      it.setAttribute('media-type','image/jpeg');
+      it.setAttribute('isEmbeded','1');
+      manifest.appendChild(it);
+    }
+  }
+  const hpfXml=serializeDoc(hpfDoc);
+
+  // 미리보기 텍스트를 실제 문서 내용으로 갱신 (구 양식 잔재 제거)
+  const prvText=[orgText, '불용물품 사진대장', subLine].concat(
+    rows.slice(0,10).map((a,i)=>(i+1)+'. '+oneLine(a.name)+' ('+oneLine(a.cls)+')')
+  ).join('\r\n');
+
+  // 패키지 재조립 (mimetype 첫 엔트리 + STORE)
+  const out=new JSZip();
+  out.file('mimetype','application/hwp+zip',{compression:'STORE'});
+  const order=['version.xml','Contents/header.xml','Contents/section0.xml','Contents/content.hpf','settings.xml','META-INF/container.xml','META-INF/manifest.xml','META-INF/container.rdf','Preview/PrvText.txt'];
+  const replaced={'Contents/header.xml':headerOut,'Contents/section0.xml':sectionXml,'Contents/content.hpf':hpfXml,'Preview/PrvText.txt':prvText};
+  for(const name of order){
+    if(replaced[name]!==undefined){ out.file(name,replaced[name]); continue; }
+    const f=tz.file(name);
+    if(f){ out.file(name, await f.async('uint8array')); }
+  }
+  for(const name of Object.keys(tz.files)){
+    if(tz.files[name].dir) continue;
+    if(out.files[name]) continue;
+    if(name.indexOf('BinData/')===0) continue;
+    if(name==='Preview/PrvImage.png') continue; // 구 양식 썸네일 제거 (한글이 저장 시 자동 생성)
+    out.file(name, await tz.file(name).async('uint8array'));
+  }
+  for(const zp of zipPhotos) out.file(zp.name, zp.bytes, {compression:'STORE'});
+  return out.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/hwp+zip'});
+}
+
+async function generateHwpx(){
+  const prog=$('#hwProgress'), btn=$('#btnGenHwpx');
+  const mode=$('#hwMode').value, photoOnly=$('#hwPhotoOnly').checked;
+  metaSet('기관명',$('#mOrg').value); metaSet('조사일자',$('#mDate').value); metaSet('작성부서',$('#mDept').value); metaSet('작성자',$('#mName').value);
+  const meta={org:$('#mOrg').value,date:$('#mDate').value,dept:$('#mDept').value,name:$('#mName').value};
+  const rows=hwpxTargets(mode,photoOnly);
+  if(!rows.length){ prog.textContent='출력 대상 물품이 없습니다. 필터 조건을 확인해 주세요.'; return; }
+  btn.disabled=true;
+  try{
+    const CHUNK=100, chunks=[];
+    for(let i=0;i<rows.length;i+=CHUNK) chunks.push(rows.slice(i,i+CHUNK));
+    prog.textContent='총 '+rows.length+'건, '+chunks.length+'개 파일로 생성 중…';
+    const dateTag=stamp().slice(0,8);
+    for(let ci=0;ci<chunks.length;ci++){
+      prog.textContent='생성 중… ('+(ci+1)+'/'+chunks.length+')';
+      const blob=await buildHwpxBlob(chunks[ci],meta,(t)=>{ prog.textContent=t; });
+      const suffix=chunks.length>1?('_'+(ci+1)+'of'+chunks.length):'';
+      await downloadBlob(blob,'불용물품_사진대장_'+dateTag+suffix+'.hwpx', chunks.length===1);
+      if(chunks.length>1) await new Promise(r=>setTimeout(r,600));
+    }
+    prog.textContent='완료되었습니다. 다운로드 폴더(또는 공유 대상)를 확인해 주세요.';
+    toast('HWPX 보고서를 생성했습니다');
+  }catch(err){
+    prog.textContent='생성 오류: '+(err&&err.message?err.message:err);
+    toast('HWPX 생성 중 오류가 발생했습니다');
+  }finally{
+    btn.disabled=false;
+  }
+}
+function hwpxPreview(){
+  const rows=hwpxTargets($('#hwMode').value,$('#hwPhotoOnly').checked);
+  const pmap=getPhotoCountMap(rows.map(a=>a.no));
+  const withPhoto=rows.filter(a=>(pmap.get(a.no)||0)>0).length;
+  $('#hwPreview').textContent='출력 대상 '+rows.length.toLocaleString('ko-KR')+'건 (사진 보유 '+withPhoto.toLocaleString('ko-KR')+'건)';
+}
+
+/* ===== 사진 일괄 연결 ===== */
+let batchPending=[];
+function clearBatchUrls(){
+  for(const item of batchPending){ if(item.url) URL.revokeObjectURL(item.url); }
+  batchPending=[];
+}
+async function onBatchFiles(fileList){
+  const files=[...fileList].filter(isImageFile);
+  clearBatchUrls();
+  const list=$('#batchList'); list.innerHTML='';
+  for(const f of files){
+    try{
+      const r=await processImageFile(f);
+      const item={bytes:r.bytes,w:r.w,h:r.h,url:URL.createObjectURL(new Blob([r.bytes],{type:'image/jpeg'})),targetNo:''};
+      batchPending.push(item);
+      const wrap=document.createElement('div'); wrap.className='batchitem';
+      const img=document.createElement('img'); img.src=item.url; img.alt=f.name||'선택 사진'; img.width=76; img.height=58;
+      const main=document.createElement('div'); main.className='bmain';
+      const inp=document.createElement('input'); inp.placeholder='물품 검색 (번호·품명)…'; inp.type='search'; inp.autocomplete='off';
+      const sel=document.createElement('select'); sel.disabled=true; sel.setAttribute('aria-label','연결할 물품 선택');
+      const save=document.createElement('button'); save.type='button'; save.className='btn primary small'; save.textContent='이 물품에 연결'; save.style.marginTop='6px'; save.disabled=true;
+      inp.addEventListener('input',()=>{
+        const q=inp.value.trim();
+        if(q.length<2){ sel.innerHTML=''; sel.disabled=true; save.disabled=true; item.targetNo=''; return; }
+        const res=queryAssets({q,status:'',loc:'',limit:8,offset:0});
+        sel.innerHTML=''; sel.disabled=res.rows.length===0;
+        res.rows.forEach(a=>{ const o=document.createElement('option'); o.value=a.no; o.textContent=a.name+' · '+a.cls+' · '+(a.loc||'-'); sel.appendChild(o); });
+        if(res.rows.length){ item.targetNo=res.rows[0].no; save.disabled=false; }
+        else{ item.targetNo=''; save.disabled=true; }
+      });
+      sel.addEventListener('change',()=>{ item.targetNo=sel.value; save.disabled=!sel.value; });
+      save.addEventListener('click',()=>{
+        if(!item.targetNo) return;
+        addPhoto(item.targetNo,$('#batchType').value,item.bytes,item.w,item.h);
+        if(item.url) URL.revokeObjectURL(item.url);
+        wrap.remove();
+        batchPending=batchPending.filter(x=>x!==item);
+        renderStats(); refreshListQuiet(); toast('사진을 연결했습니다');
+      });
+      main.appendChild(inp); main.appendChild(sel); main.appendChild(save);
+      wrap.appendChild(img); wrap.appendChild(main);
+      list.appendChild(wrap);
+    }catch(e){ console.warn(e); }
+  }
+  if(!batchPending.length) toast('이미지 파일을 선택해 주세요');
+}
+
+/* ===== 이벤트 바인딩 ===== */
+function bindEvents(){
+  const ua=navigator.userAgent||'';
+  if(/KakaoTalk|DaumApps|NAVER\(|Line\/|FBAV|Instagram|Messenger/i.test(ua)) $('#inappBanner').classList.add('show');
+  else if(IS_IOS) $('#iosBanner').classList.add('show');
+
+  $('#btnCloseInapp').addEventListener('click',()=>$('#inappBanner').classList.remove('show'));
+  $('#btnCloseIos').addEventListener('click',()=>$('#iosBanner').classList.remove('show'));
+
+  let debounce=null;
+  $('#q').addEventListener('input',()=>{
+    $('#btnClearQ').classList.toggle('show', $('#q').value.length>0);
+    clearTimeout(debounce); debounce=setTimeout(refreshList,200);
+  });
+  $('#btnClearQ').addEventListener('click',()=>{
+    $('#q').value=''; $('#btnClearQ').classList.remove('show');
+    refreshList(); $('#q').focus();
+  });
+  $('#fStatus').addEventListener('change',()=>{ renderStats(); refreshList(); });
+  $('#fLoc').addEventListener('change',refreshList);
+  $('#btnMore').addEventListener('click',()=>loadMore());
+  window.addEventListener('scroll',()=>{
+    if(!scrollLocked && window.innerHeight+window.scrollY>document.body.offsetHeight-600) loadMore();
+  },{passive:true});
+
+  // 상세 시트
+  $('#detailClose').addEventListener('click',closeDetail);
+  $('#detailOverlay').addEventListener('click',e=>{ if(e.target.id==='detailOverlay') closeDetail(); });
+  for(const b of document.querySelectorAll('#statusSeg button')){
+    b.addEventListener('click',()=>{
+      if(!currentNo) return;
+      updateAsset(currentNo,{status:b.dataset.st});
+      renderDetail(); renderStats(); refreshListQuiet();
+      toast('상태: '+b.dataset.st);
+    });
+  }
+  let locDebounce=null, remDebounce=null;
+  $('#dActualLoc').addEventListener('input',e=>{
+    clearTimeout(locDebounce);
+    locDebounce=setTimeout(()=>{ if(currentNo){ updateAsset(currentNo,{actual:e.target.value.trim()}); } }, 450);
+  });
+  $('#dActualLoc').addEventListener('change',e=>{
+    clearTimeout(locDebounce);
+    if(currentNo){ updateAsset(currentNo,{actual:e.target.value.trim()}); refreshListQuiet(); toast('장소가 저장되었습니다'); }
+  });
+  $('#dRemark').addEventListener('input',e=>{
+    syncReasonChips();
+    clearTimeout(remDebounce);
+    remDebounce=setTimeout(()=>{ if(currentNo){ updateAsset(currentNo,{remark:e.target.value}); } }, 450);
+  });
+  $('#dRemark').addEventListener('change',e=>{
+    clearTimeout(remDebounce);
+    if(currentNo){ updateAsset(currentNo,{remark:e.target.value}); toast('특이사항이 저장되었습니다'); }
+  });
+
+  const reasons=['내용연수 경과','노후화로 수리 불가','수리불가 파손','수리비 과다(비경제적)','기능 상실·고장','분실 의심','사용 부적합'];
+  const rc=$('#reasonChips');
+  for(const r of reasons){
+    const c=document.createElement('button'); c.type='button'; c.className='rchip'; c.textContent=r; c.dataset.reason=r;
+    c.addEventListener('click',()=>{
+      const ta=$('#dRemark');
+      const parts=ta.value.split(',').map(x=>x.trim()).filter(Boolean);
+      const idx=parts.indexOf(r);
+      if(idx>=0) parts.splice(idx,1); else parts.push(r);
+      ta.value=parts.join(', ');
+      syncReasonChips();
+      if(currentNo) updateAsset(currentNo,{remark:ta.value});
+    });
+    rc.appendChild(c);
+  }
+  for(const b of document.querySelectorAll('#typeSeg button')){
+    b.addEventListener('click',()=>{
+      curPhotoType=b.dataset.pt;
+      for(const x of document.querySelectorAll('#typeSeg button')) x.className=x.dataset.pt===curPhotoType?'on-type':'';
+    });
+  }
+  document.querySelector('#typeSeg button').className='on-type';
+
+  $('#btnCamera').addEventListener('click',()=>{ $('#inpCamera').value=''; $('#inpCamera').click(); });
+  $('#btnGallery').addEventListener('click',()=>{ $('#inpGallery').value=''; $('#inpGallery').click(); });
+  $('#inpCamera').addEventListener('change',e=>{ if(currentNo && e.target.files) handlePickedFiles(e.target.files,currentNo,curPhotoType); });
+  $('#inpGallery').addEventListener('change',e=>{ if(currentNo && e.target.files) handlePickedFiles(e.target.files,currentNo,curPhotoType); });
+  $('#viewerClose').addEventListener('click',closeViewer);
+  $('#viewer').addEventListener('click',e=>{ if(e.target.id==='viewer') closeViewer(); });
+
+  // DB 백업 (iOS Safari/Chrome 공유 시트 우선 + 다운로드 폴백)
+  $('#btnBackup').addEventListener('click',async ()=>{
+    flushDetailInputs();
+    const dbBytes=exportDbBytes();
+    let res='downloaded';
+    if(dbBytes){
+      const fname='물품실사_백업_'+stamp()+'.db';
+      res=await downloadBlob(new Blob([dbBytes],{type:'application/octet-stream'}), fname, true);
+    }else{
+      const fname='물품실사_백업_'+stamp()+'.json';
+      res=await downloadBlob(new Blob([JSON.stringify(exportJsonObj())],{type:'application/json'}), fname, true);
+    }
+    if(res==='cancelled'){ toast('백업 저장이 취소되었습니다'); return; }
+    dirty=false; updateDirtyUI();
+    idbClear();
+    toast(res==='shared'?'백업 파일을 공유·저장했습니다':'백업 파일을 저장했습니다');
+  });
+
+  // DB 불러오기 (확장자 무관 바이너리 헤더 판별로 iOS 파일 선택기 완전 대응)
+  $('#btnImport').addEventListener('click',()=>{ $('#fileImport').value=''; $('#fileImport').click(); });
+  $('#fileImport').addEventListener('change',async e=>{
+    const f=e.target.files && e.target.files[0]; if(!f) return;
+    if(!confirm('불러온 백업으로 현재 작업을 덮어씁니다. 계속할까요?')) return;
+    try{
+      const buf=new Uint8Array(await f.arrayBuffer());
+      if(isSqliteBytes(buf)){
+        importDbBytes(buf);
+      }else{
+        const text=new TextDecoder('utf-8').decode(buf);
+        importJsonObj(JSON.parse(text));
+      }
+      $('#autosaveBanner').classList.remove('show');
+      idbClear();
+      refreshList(); renderStats();
+      toast('백업을 불러왔습니다');
+    }catch(err){ alert('불러오기 실패: '+(err&&err.message?err.message:'지원하지 않는 파일 형식입니다.')); }
+  });
+
+  // 임시 자동저장 복원
+  $('#btnRestoreAuto').addEventListener('click',()=>{
+    if(!pendingSnapshot) return;
+    try{
+      if(pendingSnapshot.mode==='sqljs' && pendingSnapshot.bytes) importDbBytes(new Uint8Array(pendingSnapshot.bytes));
+      else if(pendingSnapshot.data) importJsonObj(pendingSnapshot.data);
+      dirty=true; updateDirtyUI();
+      $('#autosaveBanner').classList.remove('show');
+      pendingSnapshot=null;
+      refreshList(); renderStats();
+      toast('임시 저장된 작업을 복원했습니다');
+    }catch(e){ alert('복원 실패: '+e.message); }
+  });
+  $('#btnDiscardAuto').addEventListener('click',()=>{
+    pendingSnapshot=null;
+    $('#autosaveBanner').classList.remove('show');
+    idbClear();
+  });
+
+  // HWPX 모달
+  $('#btnHwpxOpen').addEventListener('click',openHwpx);
+  $('#btnHwpxClose').addEventListener('click',closeHwpx);
+  $('#hwpxModal').addEventListener('click',e=>{ if(e.target.id==='hwpxModal') closeHwpx(); });
+  $('#btnGenHwpx').addEventListener('click',generateHwpx);
+  ['hwMode','hwPhotoOnly'].forEach(id=>{ $('#'+id).addEventListener('change',hwpxPreview); });
+
+  // 일괄 연결 모달
+  $('#btnBatch').addEventListener('click',()=>{ $('#batchModal').classList.add('open'); lockBodyScroll(); });
+  $('#btnBatchClose').addEventListener('click',closeBatch);
+  $('#batchModal').addEventListener('click',e=>{ if(e.target.id==='batchModal') closeBatch(); });
+  $('#btnBatchPick').addEventListener('click',()=>{ $('#inpBatch').value=''; $('#inpBatch').click(); });
+  $('#inpBatch').addEventListener('change',e=>{ if(e.target.files) onBatchFiles(e.target.files); });
+
+  // ESC 키로 열린 창 닫기
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape') return;
+    if($('#viewer').classList.contains('open')) closeViewer();
+    else if($('#hwpxModal').classList.contains('open')) closeHwpx();
+    else if($('#batchModal').classList.contains('open')) closeBatch();
+    else if($('#detailOverlay').classList.contains('open')) closeDetail();
+  });
+}
+function closeHwpx(){ $('#hwpxModal').classList.remove('open'); unlockBodyScroll(); }
+function closeBatch(){ clearBatchUrls(); $('#batchList').innerHTML=''; $('#batchModal').classList.remove('open'); unlockBodyScroll(); }
+function refreshListQuiet(){
+  const keepY=scrollLocked?lockedScrollY:window.scrollY;
+  refreshList();
+  if(!scrollLocked) setTimeout(()=>window.scrollTo(0,keepY),40);
+}
+function openHwpx(){
+  flushDetailInputs();
+  $('#mOrg').value=metaGet('기관명',BUILD_META.org||'');
+  $('#mDate').value=metaGet('조사일자',todayStr());
+  $('#mDept').value=metaGet('작성부서','');
+  $('#mName').value=metaGet('작성자','');
+  $('#hwProgress').textContent='';
+  hwpxPreview();
+  $('#hwpxModal').classList.add('open');
+  lockBodyScroll();
+}
+
+/* ===== 시작 ===== */
+(async function main(){
+  bindEvents();
+  await initStore();
+  refreshLocations();
+  $('#footInfo').textContent='내장 데이터: '+BUILD_META.sourceXlsx+' · '+BUILD_META.assetCount.toLocaleString('ko-KR')+'건 · 빌드 '+BUILD_META.buildDate+' · 저장 엔진: '+(MODE==='sqljs'?'SQLite(sql.js) 내장':'메모리 폴백(JSON 백업)')+' · 작업 중 수시로 [DB 백업]을 저장해 주세요.';
+  $('#hwpxInfo').textContent='보고서 양식: 한컴 OWPML 표준 가로 A4 사진대장(행정업무운영편람 날짜 표기 적용). 기관명·일자·작성자가 자동 기입됩니다.';
+  renderStats();
+  refreshList();
+
+  // 이전 임시 저장 확인 (자동 덮어쓰지 않고 사용자 선택)
+  const snap=await idbGet();
+  if(snap && (snap.photos>0 || snap.done>0)){
+    pendingSnapshot=snap;
+    const when=snap.savedAt?new Date(snap.savedAt).toLocaleString('ko-KR'):'';
+    $('#autosaveDesc').textContent='실사 완료 '+snap.done+'건 · 사진 '+snap.photos+'장'+(when?(' ('+when+')'):'');
+    $('#autosaveBanner').classList.add('show');
+  }
+
+  window.SmartAssetApp={
+    ready:true, getMode:()=>MODE, counts:()=>globalCounts(),
+    addPhotoBytes:(no,type,bytes,w,h)=>addPhoto(no,type,bytes,w||0,h||0),
+    getAllAssets:()=>fetchAllAssets(),
+    setStatus:(no,st)=>updateAsset(no,{status:st}),
+    exportDbB64:()=>{ const b=exportDbBytes(); return b?bytesToB64(b):null; },
+    importDbB64:(b64)=>importDbBytes(b64ToBytes(b64)),
+    buildHwpxTest:(rows,meta)=>buildHwpxBlob(rows||hwpxTargets('done',false),meta||{org:'테스트학교',date:todayStr(),dept:'행정실',name:'테스트'})
+  };
+})();
+</script>
+</body>
+</html>

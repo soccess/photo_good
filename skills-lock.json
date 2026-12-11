@@ -1,0 +1,47 @@
+{
+  "skills": {
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "gongmunseo": {
+      "commit": "35b1ec72a11b29d88488a55f74172bc4ee7af409",
+      "computedHash": "dd49f57e7436ba82121aba0231e77df1e97706fc41a4d96ab3aa6ee86c5c2b3f",
+      "skillPath": ".claude/skills/gongmunseo/SKILL.md",
+      "source": "chrisryugj/kordoc",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
+      "computedHash": "0634d05b0db7b63057386f22005717c2a4757426b2e719817d6092c738cb6cd2",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "thumb-first-design": {
+      "commit": "8048c78a91a92ef7e718f772380c3580dd8858b8",
+      "computedHash": "689eba12f7e88c75e62211acf523a26d48f524d0ed69bae2f28e6663d31dfe64",
+      "skillPath": "skills/thumb-first-design/SKILL.md",
+      "source": "kylezantos/thumb-first",
+      "sourceType": "github"
+    },
+    "thumb-first-platform": {
+      "commit": "8048c78a91a92ef7e718f772380c3580dd8858b8",
+      "computedHash": "905b0c61c06832dbf96f86211683a27e57838de93d9a6a87e85a02dfb95eebc5",
+      "skillPath": "skills/thumb-first-platform/SKILL.md",
+      "source": "kylezantos/thumb-first",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

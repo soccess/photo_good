@@ -1,0 +1,16 @@
+# Dependencies (재설치: cd build && npm install)
+node_modules/
+
+# 에이전트/스킬 도구 메타데이터 (앱 코드 아님)
+.agents/
+.claude/
+agent/
+
+# 빌드 테스트 산출물 (재생성 가능)
+build/_shot*.png
+build/_test_*.hwpx
+
+# OS / 로그
+Thumbs.db
+.DS_Store
+*.log
