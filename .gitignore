@@ -1,14 +1,30 @@
-# Dependencies (재설치: cd build && npm install)
-node_modules/
+# Rust 빌드 산출물
+/target/
+*.pdb
+
+# 로컬 DB·백업 (학교 물품 데이터·사진 BLOB 포함 — 커밋 금지)
+school_assets.db
+school_assets.db-wal
+school_assets.db-shm
+*.db-wal
+*.db-shm
+물품실사_백업_*.db
+
+# ONNX 모델 (OCR ~18MB + 선택 의미임베딩 ~129MB, scripts/download_models.ps1 로 models/ 에 다운로드)
+models/*.onnx
+models/*.txt
+models/*.json
+onnxruntime.dll
+
+# 생성 보고서
+불용결정조서_*.hwpx
+불용물품_사진대장_*.hwpx
+물품실사_결과_*.xlsx
 
 # 에이전트/스킬 도구 메타데이터 (앱 코드 아님)
 .agents/
 .claude/
 agent/
-
-# 빌드 테스트 산출물 (재생성 가능)
-build/_shot*.png
-build/_test_*.hwpx
 
 # OS / 로그
 Thumbs.db

@@ -1,0 +1,2481 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>물품 실사 — 교사별 현장 촬영 및 AI 일괄 업로드</title>
+<style>
+  :root{--bg:#f1f5f9;--card:#fff;--ink:#0f172a;--sub:#475569;--line:#cbd5e1;--pri:#1d4ed8;--pri-soft:#eff6ff;--ok:#047857;--bad:#b91c1c;--warn:#92400e;--radius:16px}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI","Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+  .skip{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+  .skip:focus{position:fixed;left:12px;top:12px;width:auto;height:auto;padding:10px 14px;background:var(--pri);color:#fff;border-radius:10px;z-index:100;text-decoration:none;font-weight:700}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+  header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;z-index:10}
+  .head-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  header h1{margin:0;font-weight:800;font-size:17px;line-height:1.3}
+  header .s{color:var(--sub);font-size:12px;margin-top:3px}
+  .head-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .hdr-upload{background:var(--pri);color:#fff;border:0;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer;min-height:32px}
+  .hdr-user{background:#f1f5f9;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer;min-height:32px}
+  .hdr-user.admin{background:#fef3c7;color:#92400e;border-color:#f59e0b}
+  .hdr-user:hover,.hdr-user:focus-visible{background:var(--pri-soft);border-color:var(--pri)}
+  main{padding:14px;max-width:740px;margin:0 auto}
+  h2{margin:0 0 8px;font-size:18px;font-weight:800}
+  h3{margin:12px 0 6px;font-size:14px;font-weight:700;color:var(--sub)}
+  .bigbtn{display:block;width:100%;text-align:left;border:0;border-radius:var(--radius);padding:18px 18px;margin:0 0 12px;color:#fff;cursor:pointer}
+  .bigbtn .h{font-size:18px;font-weight:800;display:block}
+  .bigbtn .d{font-size:13px;opacity:.95;margin-top:6px;line-height:1.45;display:block}
+  #btnBatchMode{background:linear-gradient(135deg,#4f46e5,#3730a3)}
+  #btnSticker{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+  #btnSearchMode{background:linear-gradient(135deg,#059669,#047857)}
+  #btnExportMode{background:linear-gradient(135deg,#b45309,#92400e)}
+  .pending-pill{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:#fef08a;color:#713f12;font-size:12px;font-weight:800;vertical-align:middle}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:0 0 12px}
+  .hidden{display:none!important}
+  button.act,label.btn-act{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:var(--pri);color:#fff;border:0;border-radius:12px;padding:13px 16px;font-size:15px;font-weight:700;width:100%;cursor:pointer;min-height:46px;text-align:center;margin:0;user-select:none}
+  button.ghost,label.btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;width:100%;cursor:pointer;min-height:44px;text-align:center;margin:0;user-select:none}
+  button.act:disabled,button.ghost:disabled,button.danger:disabled,label.btn-disabled{opacity:.55;cursor:not-allowed;pointer-events:none}
+  button.danger{background:var(--bad);color:#fff;border:0;border-radius:12px;padding:11px 14px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px}
+  button.small,label.small{width:auto;padding:9px 14px;font-size:13px;min-height:38px}
+  input[type=search],input[type=text],input[type=password],select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff;color:var(--ink)}
+  label{font-size:13px;font-weight:600;color:var(--sub);display:block;margin:10px 0 5px}
+  .row{display:flex;gap:8px;flex-wrap:wrap} .row>*{flex:1;min-width:130px}
+  .item-btn{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:13px 6px;cursor:pointer;color:var(--ink);font:inherit}
+  .item-btn:hover,.item-btn:focus-visible{background:var(--pri-soft)}
+  .item-btn .n{font-weight:700}
+  .item-btn .m{color:var(--sub);font-size:12px;margin-top:3px;display:block}
+  .rel-hd{margin:14px 0 6px;padding:8px 10px;border-radius:10px;background:#fefce8;border:1px solid #fde68a;color:#713f12;font-size:12px;font-weight:700}
+  .badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#e2e8f0;color:#1e293b;vertical-align:middle}
+  .badge.st-inuse{background:#d1fae5;color:#065f46}
+  .badge.st-disposal{background:#fee2e2;color:#991b1b}
+  .badge.st-moved{background:#fef3c7;color:#92400e}
+  .badge.st-sem{background:#e0e7ff;color:#3730a3}
+  .badge.ai-sticker{background:#dbeafe;color:#1e40af}
+  .badge.ai-whole{background:#fef3c7;color:#92400e}
+  .badge.wrk-mine{background:#e0e7ff;color:#3730a3}
+  .badge.wrk-other{background:#fef08a;color:#854d0e;border:1px solid #f59e0b}
+  .elig-pill{display:inline-block;font-size:13px;font-weight:800;border-radius:8px;padding:3px 10px;vertical-align:middle;letter-spacing:-0.01em}
+  .elig-ok{background:#059669;color:#fff}
+  .elig-no{background:#dc2626;color:#fff}
+  .elig-unk{background:#64748b;color:#fff}
+  .elig-banner{border-radius:12px;padding:12px 14px;margin:8px 0 10px;font-size:15px;font-weight:800;line-height:1.45;border:2px solid transparent}
+  .elig-banner.elig-ok{background:#ecfdf5;color:#065f46;border-color:#10b981}
+  .elig-banner.elig-no{background:#fef2f2;color:#991b1b;border-color:#ef4444}
+  .elig-banner.elig-unk{background:#f8fafc;color:#334155;border-color:#94a3b8}
+  .warn-banner{border-radius:12px;padding:11px 13px;margin:8px 0;font-size:14px;font-weight:700;line-height:1.45;background:#fffbeb;color:#92400e;border:2px solid #f59e0b}
+  .info-banner{border-radius:12px;padding:9px 12px;margin:8px 0;font-size:13px;font-weight:700;line-height:1.45;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe}
+  .item-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .item-head .n{font-size:16px;font-weight:800}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:70px;padding:11px 8px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer;min-height:42px}
+  .seg button[aria-checked="true"]{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .seg button[aria-checked="true"].bad{background:var(--bad);color:#fff;border-color:var(--bad)}
+  .upload-box{border:2px solid #bfdbfe;background:#f8fbff;border-radius:14px;padding:12px;margin:10px 0 14px}
+  .upload-box h3{margin:0 0 8px;color:#1e3a8a;font-size:15px}
+  .dropzone{border:2px dashed var(--pri);border-radius:14px;padding:16px 14px;text-align:center;background:var(--pri-soft);margin:10px 0;transition:background .15s,border-color .15s}
+  .dropzone.dragover{background:#dbeafe;border-color:#1e40af}
+  .dropzone p{margin:0 0 10px;font-size:13px;color:var(--ink)}
+  .progress-wrap{margin-top:10px;background:#e2e8f0;border-radius:999px;height:10px;overflow:hidden}
+  .progress-bar{height:100%;width:0;background:linear-gradient(90deg,#4f46e5,#2563eb);transition:width .2s}
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .stat-box{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:9px 8px;text-align:center}
+  .stat-box .num{font-size:19px;font-weight:800;display:block}
+  .stat-box .lbl{font-size:11px;color:var(--sub)}
+  .stat-box.ok .num{color:var(--ok)}
+  .stat-box.warn .num{color:#b45309}
+  .stat-box.muted-box .num{color:var(--sub)}
+  .tabbar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
+  .tabbar button{flex:1;min-width:95px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;min-height:38px}
+  .tabbar button[aria-selected="true"]{background:#1e293b;color:#fff;border-color:#1e293b}
+  .review-card{border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px;background:#fff}
+  .review-card.conflict{border:2px solid #f59e0b;background:#fffdf5}
+  .review-top{display:flex;gap:12px;align-items:flex-start}
+  .review-thumb{width:104px;height:104px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#0f172a;display:block;flex-shrink:0}
+  .review-thumb-btn{padding:0;border:0;background:none;cursor:pointer;flex-shrink:0}
+  .review-meta{flex:1;min-width:0}
+  .review-name{font-weight:800;font-size:14px;word-break:break-all}
+  .ocr-pre{margin:6px 0 0;padding:7px 9px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:12px;color:#334155;white-space:pre-wrap;max-height:76px;overflow:auto}
+  .auto-row{display:flex;gap:10px;align-items:center;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:12px;padding:10px;margin:0 0 8px}
+  .auto-row img{width:68px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex-shrink:0}
+  .auto-row .info{flex:1;min-width:0}
+  .cand{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 7px;cursor:pointer;background:#fff;color:var(--ink);font:inherit}
+  .cand:hover,.cand:focus-visible{background:var(--pri-soft);border-color:var(--pri)}
+  .cand[aria-pressed="true"]{border-color:var(--pri);box-shadow:0 0 0 2px #bfdbfe;background:#f8fbff}
+  .cand .score{float:right;color:var(--pri);font-weight:800}
+  .thumb-wrap{position:relative;display:inline-block}
+  .thumb-btn{padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;cursor:pointer;display:block}
+  img.thumb{width:92px;height:72px;object-fit:cover;display:block}
+  .thumb-cap{font-size:11px;color:var(--sub);padding:3px 4px;text-align:center;background:#f8fafc}
+  .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .chk-row{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+  .chk-row input{width:18px;height:18px}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:#0f172a;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center;z-index:30}
+  #toast.show{opacity:1}
+  .back{color:var(--pri);font-weight:700;background:none;border:0;font-size:15px;padding:8px 4px;cursor:pointer;min-height:44px}
+  .muted{color:var(--sub);font-size:13px;line-height:1.5}
+  .suggest{border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:6px;overflow:hidden}
+  .suggest .sg{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:11px 12px;cursor:pointer;color:var(--ink);font:inherit}
+  .suggest .sg:last-child{border-bottom:0}
+  .suggest .sg:hover,.suggest .sg.active{background:var(--pri-soft)}
+  .suggest .sg .n{font-weight:700}
+  .suggest .sg .m{color:var(--sub);font-size:12px;margin-top:2px;display:block}
+  .suggest .hd{padding:8px 12px;color:var(--sub);font-size:11px;font-weight:700;background:#f8fafc}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+  .chip{border:1px solid var(--line);background:#f8fafc;color:var(--ink);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer;min-height:34px}
+  .chip:hover,.chip:focus-visible{background:var(--pri-soft);border-color:var(--pri)}
+  .chip.active{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .modal{background:#fff;border-radius:16px;max-width:560px;width:100%;padding:14px;max-height:90vh;overflow:auto}
+  .modal img{width:100%;max-height:60vh;object-fit:contain;border-radius:10px;background:#0f172a}
+  .inline-search-res{margin-top:6px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+  .inline-search-res .item-btn{padding:9px 10px}
+</style>
+</head>
+<body>
+<a href="#mainContent" class="skip">본문 바로가기</a>
+<header id="appHeader">
+  <div class="head-top">
+    <h1><span aria-hidden="true">🧰 </span>물품 실사</h1>
+    <div class="head-actions hidden" id="headerActions">
+      <button type="button" class="hdr-upload" id="btnHeaderUpload"><span aria-hidden="true">📤 </span>사진 업로드</button>
+      <button type="button" class="hdr-user" id="btnSwitchTeacher" aria-label="작업 교사 변경 및 로그아웃">👤 교사</button>
+    </div>
+  </div>
+  <div class="s" id="headInfo" aria-live="polite">서버 연결 중…</div>
+</header>
+<main id="mainContent" tabindex="-1">
+  <!-- 교사명 / 관리자 로그인 -->
+  <section class="card" id="pinCard" aria-labelledby="pinHeading">
+    <h2 id="pinHeading" tabindex="-1">로그인</h2>
+    <div class="tabbar" role="tablist" aria-label="로그인 유형 선택">
+      <button type="button" role="tab" aria-selected="true" id="tabLoginTeacher">👤 교사 로그인 (이름만 입력)</button>
+      <button type="button" role="tab" aria-selected="false" id="tabLoginAdmin">🛡️ 관리자 로그인 (admin)</button>
+    </div>
+    <p class="muted" id="pinHelp">작업자 구분과 중복 작업 방지를 위해 교사명을 입력하세요. (PIN 미설정 서버는 교사명만으로 바로 시작합니다)</p>
+    <label for="teacherInput" id="lblTeacherInput">교사명 (필수)</label>
+    <input type="text" id="teacherInput" maxlength="20" placeholder="예: 김영희" autocomplete="username" aria-describedby="pinHelp">
+    <div id="adminPwWrap" class="hidden">
+      <label for="adminPwInput">관리자 비밀번호</label>
+      <input type="password" id="adminPwInput" placeholder="관리자 비밀번호 입력" autocomplete="current-password">
+    </div>
+    <div id="pinWrap" class="hidden">
+      <label for="pinInput">접속 PIN 번호</label>
+      <input type="password" id="pinInput" inputmode="numeric" placeholder="서버에 설정된 PIN 입력" autocomplete="off">
+    </div>
+    <div style="height:12px"></div>
+    <button type="button" class="act" id="btnPin">작업 시작하기</button>
+    <p id="pinError" class="muted" role="alert" style="color:var(--bad);margin-top:8px"></p>
+  </section>
+
+  <!-- 홈: 4대 핵심 버튼 + 교사별 작업 현황 -->
+  <section id="homeView" class="hidden" aria-labelledby="homeHeading">
+    <h2 id="homeHeading" class="sr-only" tabindex="-1">홈 메뉴</h2>
+    <label for="homeLoc">현재 작업 교실 (보관장소)</label>
+    <select id="homeLoc"><option value="">전체 장소</option></select>
+    <div style="height:10px"></div>
+    <button type="button" class="bigbtn" id="btnBatchMode">
+      <span class="h"><span aria-hidden="true">📤 </span>사진 여러 장 일괄 업로드 (AI 자동분류·매칭)<span id="homePendingBadge" class="pending-pill hidden"></span></span>
+      <span class="d">사진을 한꺼번에 올리면 내장 AI가 스티커 사진은 DB와 자동 매칭하고, 스티커가 없거나 다른 교사가 이미 작업한 물품은 수동 검수로 안전하게 분류합니다.</span>
+    </button>
+    <button type="button" class="bigbtn" id="btnSticker">
+      <span class="h"><span aria-hidden="true">📷 </span>스티커 사진 1장 인식·업로드</span>
+      <span class="d">사진 파일 업로드 또는 카메라 촬영으로 스티커를 판독하고 타교사 작업 여부를 확인한 뒤 확정합니다.</span>
+    </button>
+    <button type="button" class="bigbtn" id="btnSearchMode">
+      <span class="h"><span aria-hidden="true">🔎 </span>DB 물품 검색 및 사진 첨부</span>
+      <span class="d">품명·초성·유의어·교사별 필터(내 작업 / 미작업)로 물품을 찾고 사진을 직접 업로드합니다.</span>
+    </button>
+    <button type="button" class="bigbtn" id="btnExportMode">
+      <span class="h"><span aria-hidden="true">📄 </span>HWPX 불용결정조서 · 엑셀 출력 <span id="homeExportTag" class="pending-pill">관리자 전용</span></span>
+      <span class="d">학교명·문서 제목·부서·사용용도를 편집해 HWPX 불용결정조서 및 결과 엑셀 파일을 웹에서 바로 생성·다운로드합니다.</span>
+    </button>
+    <p class="muted" id="homeStats" aria-live="polite"></p>
+    <div class="card hidden" id="teacherStatsCard" aria-labelledby="teacherStatsHeading">
+      <h3 id="teacherStatsHeading" style="margin:0 0 6px;color:var(--ink)">👥 교사별 작업 현황 (눌러서 해당 교사 작업 보기)</h3>
+      <div class="chips" id="teacherStatsChips"></div>
+    </div>
+  </section>
+
+  <!-- 기능3 (관리자 전용): 웹 HWPX 불용결정조서 & 결과 엑셀 생성·다운로드 -->
+  <section id="exportView" class="hidden" aria-labelledby="exportHeading">
+    <button type="button" class="back" data-back><span aria-hidden="true">← </span>홈으로 돌아가기</button>
+    <div class="card">
+      <h2 id="exportHeading" tabindex="-1">📄 HWPX 불용결정조서 · 엑셀 출력 (관리자)</h2>
+      <p class="muted">단독 실행 앱과 동일한 엔진으로 불용결정조서(.hwpx)와 결과 엑셀(.xlsx)을 웹에서 즉시 생성해 내려받습니다. (100건 초과 시 분할된 HWPX를 ZIP으로 자동 묶어 다운로드)</p>
+
+      <div class="row">
+        <div>
+          <label for="expOrg">학교/기관명 (양식 속 미추홀학교 자동 치환 + 보관기관명)</label>
+          <input type="text" id="expOrg" placeholder="예: 행복초등학교">
+        </div>
+        <div>
+          <label for="expTitle">문서 제목 직접 입력 (비우면 불용결정조서(부서))</label>
+          <input type="text" id="expTitle" placeholder="예: 불용결정조서(행정실)">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="expDept">부서(괄호)</label>
+          <input type="text" id="expDept" placeholder="예: 행정실, 직업부">
+        </div>
+        <div>
+          <label for="expDate">불용 결정일자</label>
+          <input type="text" id="expDate" placeholder="YYYY-MM-DD">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="expUsage">사용용도</label>
+          <input type="text" id="expUsage" placeholder="예: 교육용, 행정용">
+        </div>
+        <div>
+          <label for="expUnit">단위</label>
+          <input type="text" id="expUnit" value="개" placeholder="개">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="expAccount">회계구분</label>
+          <input type="text" id="expAccount" placeholder="예: 교육비특별회계">
+        </div>
+        <div>
+          <label for="expOpinion">처분의견 (비우면 불용대상=폐기)</label>
+          <input type="text" id="expOpinion" placeholder="예: 폐기, 매각">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="expAmountUnit">금액단위 문구</label>
+          <input type="text" id="expAmountUnit" value="(금액단위 : 원)">
+        </div>
+        <div>
+          <label for="expReplaceFrom">치환 원문 (선택: 양식 내 교체할 기존 학교명)</label>
+          <input type="text" id="expReplaceFrom" placeholder="비우면 미추홀학교 자동 치환">
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:4px">
+        <div>
+          <label for="expMode">출력 대상 필터</label>
+          <select id="expMode">
+            <option value="disposal" selected>불용대상만</option>
+            <option value="done">전체 실사완료분</option>
+            <option value="unchecked">미확인만</option>
+            <option value="all">전체 물품</option>
+            <option value="location">특정 교실</option>
+          </select>
+        </div>
+        <div id="expLocWrap" class="hidden">
+          <label for="expLoc">특정 교실 보관장소</label>
+          <select id="expLoc"><option value="">장소 선택</option></select>
+        </div>
+      </div>
+
+      <label class="chk-row" for="chkExportPhotoOnly">
+        <input type="checkbox" id="chkExportPhotoOnly" checked>
+        <span>사진이 첨부된 물품만 출력</span>
+      </label>
+
+      <label for="inpExportTpl">사용자 지정 HWPX 양식 파일 (선택 — 비우면 내장 기본 양식 사용)</label>
+      <input type="file" id="inpExportTpl" accept=".hwpx">
+
+      <div style="height:12px"></div>
+      <div class="row">
+        <button type="button" class="act" id="btnGenHwpx"><span aria-hidden="true">📄 </span>HWPX 불용결정조서 다운로드</button>
+        <button type="button" class="ghost" id="btnGenXlsx"><span aria-hidden="true">📊 </span>결과 엑셀(.xlsx) 다운로드</button>
+      </div>
+      <div style="height:8px"></div>
+      <button type="button" class="ghost" id="btnBulkDisposal"><span aria-hidden="true">⚡ </span>사진 있는 미확인 물품 → 일괄 불용대상 전환</button>
+      <div id="exportStatus" class="muted" role="status" aria-live="polite" style="margin-top:8px;font-weight:700;color:var(--ink)"></div>
+    </div>
+
+    <div class="card">
+      <div class="item-head">
+        <h3 style="margin:0;color:var(--ink)">보관장소별 실사 현황</h3>
+        <button type="button" class="ghost small" id="btnRefreshExportMeta">새로고침</button>
+      </div>
+      <pre id="exportLocStats" class="ocr-pre" style="max-height:240px;margin-top:8px">불러오는 중…</pre>
+    </div>
+  </section>
+
+  <!-- 기능0: 다중 사진 일괄 업로드 및 AI 자동분류·매칭 -->
+  <section id="batchView" class="hidden" aria-labelledby="batchHeading">
+    <button type="button" class="back" data-back><span aria-hidden="true">← </span>홈으로 돌아가기</button>
+    <div class="card">
+      <h2 id="batchHeading" tabindex="-1">사진 여러 장 일괄 업로드 (AI 자동분류·매칭)</h2>
+      <p class="muted">사진을 여러 장 선택하거나 끌어다 놓으세요. 내장 AI가 <strong>스티커 사진</strong>은 DB 물품에 자동 연결하고, <strong>스티커 없는 사진·모호한 사진·다른 교사가 이미 작업한 물품</strong>은 수동 매칭 대기열로 분류합니다.</p>
+      <div id="batchDropzone" class="dropzone" aria-label="사진 파일 드래그 앤 드롭 영역">
+        <p><strong>여기에 사진을 끌어다 놓거나</strong> 아래 버튼으로 여러 장을 선택하세요.</p>
+        <div class="row">
+          <label for="inpBatchFiles" class="btn-act" id="lblBatchFiles" role="button" tabindex="0"><span aria-hidden="true">📁 </span>사진 파일 여러 장 업로드</label>
+          <label for="inpBatchCam" class="btn-ghost" id="lblBatchCam" role="button" tabindex="0"><span aria-hidden="true">📷 </span>카메라로 촬영 추가</label>
+        </div>
+        <input type="file" id="inpBatchFiles" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true">
+        <input type="file" id="inpBatchCam" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true">
+      </div>
+      <label class="chk-row" for="chkAutoAttach">
+        <input type="checkbox" id="chkAutoAttach" checked>
+        <span>스티커 사진 고신뢰도(95% 이상) 자동 DB 매칭·저장</span>
+      </label>
+      <label class="chk-row" for="chkSkipOtherTeacher">
+        <input type="checkbox" id="chkSkipOtherTeacher" checked>
+        <span>⚠️ 다른 교사가 이미 작업한 물품은 자동매칭 대신 수동검수로 보내기</span>
+      </label>
+      <label for="selAutoStatus">자동 매칭 시 미확인 물품 상태 처리</label>
+      <select id="selAutoStatus">
+        <option value="keep" selected>기존 실사 상태 유지 (사진만 첨부)</option>
+        <option value="disposal_if_eligible">✅ 불용가능(연수경과) 물품만 '불용대상' 자동 전환</option>
+        <option value="disposal">미확인 물품 모두 '불용대상' 자동 전환</option>
+      </select>
+
+      <div id="batchProgressArea" class="hidden" style="margin-top:10px">
+        <div class="row" style="align-items:center">
+          <div id="batchProgressText" class="muted" role="status" aria-live="polite" style="flex:3;font-weight:700;color:var(--ink)"></div>
+          <button type="button" class="danger small" id="btnBatchStop" style="flex:0 0 auto">분석 중단</button>
+        </div>
+        <div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="batchProgressTrack">
+          <div class="progress-bar" id="batchProgressBar"></div>
+        </div>
+      </div>
+
+      <div class="stat-grid" aria-live="polite">
+        <div class="stat-box ok"><span class="num" id="cntAuto">0</span><span class="lbl">✅ AI 자동매칭</span></div>
+        <div class="stat-box warn"><span class="num" id="cntReview">0</span><span class="lbl">🔍 수동검수 대기</span></div>
+        <div class="stat-box muted-box"><span class="num" id="cntSkip">0</span><span class="lbl">⚠️ 중복·오류</span></div>
+      </div>
+    </div>
+
+    <!-- 수동 매칭 대기열 -->
+    <div class="card hidden" id="reviewQueueSection" aria-labelledby="reviewQueueHeading">
+      <div class="item-head">
+        <h3 id="reviewQueueHeading" style="margin:0;color:var(--ink);font-size:16px">🔍 수동 매칭 대기열</h3>
+        <button type="button" class="ghost small" id="btnClearReview">대기열 비우기</button>
+      </div>
+      <p class="muted" style="margin:4px 0 8px">스티커 없는 사진, 추가 확인이 필요한 사진, 또는 다른 교사가 이미 작업한 물품입니다. 추천 후보를 누르거나 아래에서 물품을 검색해 연결하세요.</p>
+      <div class="tabbar" role="tablist" aria-label="수동 검수 분류 필터">
+        <button type="button" role="tab" aria-selected="true" data-rfilter="all" id="tabRfAll">전체 (0)</button>
+        <button type="button" role="tab" aria-selected="false" data-rfilter="sticker" id="tabRfSticker">🏷️ 스티커 검수 (0)</button>
+        <button type="button" role="tab" aria-selected="false" data-rfilter="nonsticker" id="tabRfNonSticker">🖼️ 비-스티커 (0)</button>
+      </div>
+      <div id="reviewQueueList"></div>
+    </div>
+
+    <!-- 자동/수동 연결 완료 목록 -->
+    <div class="card hidden" id="autoMatchedSection" aria-labelledby="autoMatchedHeading">
+      <div class="item-head">
+        <h3 id="autoMatchedHeading" style="margin:0;color:#065f46;font-size:16px">✅ 연결 완료 목록</h3>
+        <button type="button" class="ghost small" id="btnClearAuto">목록 비우기</button>
+      </div>
+      <div id="autoMatchedList" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- 기능1: 스티커 1장 인식·업로드 -->
+  <section id="stickerView" class="hidden" aria-labelledby="stickerHeading">
+    <button type="button" class="back" data-back><span aria-hidden="true">← </span>홈으로 돌아가기</button>
+    <div class="card">
+      <h2 id="stickerHeading" tabindex="-1">스티커 사진 1장 인식·업로드</h2>
+      <p class="muted">사진 파일을 업로드하거나 카메라로 촬영하면 내장 AI가 스티커를 판독해 DB 후보와 타교사 작업 여부를 함께 보여줍니다.</p>
+      <div class="row" style="margin-top:8px">
+        <label for="inpStickerFile" class="btn-act" id="lblUploadSticker" role="button" tabindex="0"><span aria-hidden="true">📁 </span>사진 파일 업로드</label>
+        <label for="inpStickerCam" class="btn-ghost" id="lblShotSticker" role="button" tabindex="0"><span aria-hidden="true">📷 </span>카메라 촬영</label>
+      </div>
+      <input type="file" id="inpStickerFile" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true">
+      <input type="file" id="inpStickerCam" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true">
+      <div id="stickerPreviewWrap" class="hidden" style="margin-top:10px;display:flex;gap:10px;align-items:center">
+        <img id="stickerPreviewImg" class="thumb" src="" alt="업로드한 스티커 미리보기">
+        <div id="stickerAiBadge" class="muted" style="flex:1"></div>
+      </div>
+      <div id="ocrProgress" class="muted" role="status" aria-live="polite" style="margin-top:8px"></div>
+    </div>
+    <div id="ocrResult" aria-live="polite"></div>
+  </section>
+
+  <!-- 기능2: 검색/첨부 -->
+  <section id="searchView" class="hidden" aria-labelledby="searchHeading">
+    <button type="button" class="back" data-back><span aria-hidden="true">← </span>홈으로 돌아가기</button>
+    <div class="card">
+      <div class="item-head" style="margin-bottom:8px">
+        <h2 id="searchHeading" tabindex="-1" style="margin:0">물품 검색 및 사진 첨부</h2>
+        <button type="button" class="act small" id="btnSearchToBatch"><span aria-hidden="true">📤 </span>사진 일괄 업로드</button>
+      </div>
+      <label for="q">물품 검색어 (품명·관리번호·초성·유의어 지원)</label>
+      <input type="search" id="q" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestBox" placeholder="예: 책상, ㅇㅊㄱ, 21101701" autocomplete="off">
+      <div id="suggestBox" class="suggest hidden" role="listbox" aria-label="연관 및 의미유사 품명 추천"></div>
+      <div class="row" style="margin-top:8px">
+        <div>
+          <label for="fElig">보유기간 불용 판정</label>
+          <select id="fElig">
+            <option value="">전체 (불용가능·불가)</option>
+            <option value="eligible">✅ 불용가능만 (내용연수 경과)</option>
+            <option value="not_yet">⛔ 불용불가만 (미경과)</option>
+            <option value="unknown">⚪ 연수미지정</option>
+          </select>
+        </div>
+        <div>
+          <label for="fStatus">실사 상태 필터</label>
+          <select id="fStatus">
+            <option value="">전체 상태</option><option value="미확인" selected>미확인만</option>
+            <option value="운용중">운용중</option><option value="불용대상">불용대상</option><option value="위치변경">위치변경</option>
+          </select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div>
+          <label for="fLoc">보관장소 필터</label>
+          <select id="fLoc"><option value="">전체 장소</option></select>
+        </div>
+        <div>
+          <label for="fWorker">작업 교사 필터</label>
+          <select id="fWorker">
+            <option value="">전체 교사</option>
+            <option value="__unworked__">🆕 아직 아무도 작업 안 함</option>
+          </select>
+        </div>
+      </div>
+      <div class="muted" id="qInfo" role="status" aria-live="polite" style="margin-top:8px"></div>
+      <div id="list" role="region" aria-label="검색 결과 목록"></div>
+      <button type="button" class="ghost hidden" id="btnMore" style="margin-top:10px">결과 더 보기</button>
+      <div id="relatedSection" class="hidden" role="region" aria-labelledby="relatedHeading">
+        <div id="relatedHeading" class="rel-hd">의미 유사 물품 (예: 책상↔탁자)</div>
+        <div id="relatedList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 상세 -->
+  <section id="detailView" class="hidden" aria-labelledby="dTitle">
+    <button type="button" class="back" id="btnDetailBack"><span aria-hidden="true">← </span>이전 화면으로 돌아가기</button>
+    <div class="card">
+      <h2 id="dTitle" tabindex="-1"></h2>
+      <div id="dEligBanner" class="elig-banner elig-unk" role="status"></div>
+      <div id="dOtherBanner" class="warn-banner hidden" role="alert"></div>
+      <div id="dMyBanner" class="info-banner hidden" role="status"></div>
+      <div id="dSub" class="muted" style="margin-top:4px"></div>
+
+      <!-- 사진 업로드 영역을 상단(첫 화면)에 배치하여 즉시 보이도록 구성 -->
+      <div class="upload-box" aria-labelledby="dUploadHeading">
+        <h3 id="dUploadHeading"><span aria-hidden="true">📤 </span>이 물품에 사진 업로드</h3>
+        <label id="lblRole" style="margin-top:4px">사진 구분 선택</label>
+        <div class="seg" id="roleSeg" role="radiogroup" aria-labelledby="lblRole">
+          <button type="button" role="radio" aria-checked="true" data-r="물품전체">물품 전체</button>
+          <button type="button" role="radio" aria-checked="false" data-r="스티커근접">스티커 근접</button>
+          <button type="button" role="radio" aria-checked="false" data-r="파손증빙">파손 증빙</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label for="inpGal" class="btn-act" id="lblGal" role="button" tabindex="0"><span aria-hidden="true">📁 </span>사진 파일 업로드 (여러 장)</label>
+          <label for="inpCam" class="btn-ghost" id="lblCam" role="button" tabindex="0"><span aria-hidden="true">📷 </span>카메라 촬영</label>
+        </div>
+        <input type="file" id="inpGal" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true">
+        <input type="file" id="inpCam" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true">
+        <h3 style="margin-top:12px;color:var(--sub);font-size:13px">첨부된 사진</h3>
+        <div class="thumbs" id="dThumbs" aria-live="polite"></div>
+      </div>
+
+      <div id="dInfo" class="muted" style="margin-top:8px;line-height:1.7"></div>
+
+      <label id="lblStatus">실사 상태 선택</label>
+      <div class="seg" id="statusSeg" role="radiogroup" aria-labelledby="lblStatus">
+        <button type="button" role="radio" aria-checked="false" data-st="운용중">운용중</button>
+        <button type="button" role="radio" aria-checked="false" data-st="불용대상" class="bad">불용대상</button>
+        <button type="button" role="radio" aria-checked="false" data-st="위치변경">위치변경</button>
+        <button type="button" role="radio" aria-checked="false" data-st="미확인">미확인</button>
+      </div>
+      <label for="dActual">실제 확인 장소</label>
+      <input type="text" id="dActual" placeholder="예: 312 전공2-1">
+      <label for="dRemark">특이사항 및 불용 사유</label>
+      <textarea id="dRemark" rows="2" placeholder="파손 상태, 수리 견적 등"></textarea>
+      <div style="height:10px"></div>
+      <button type="button" class="act small" id="btnSaveDetail">DB에 반영</button>
+    </div>
+  </section>
+</main>
+
+<!-- 사진 크게 보기 및 삭제 모달 -->
+<div id="photoModalBg" class="modal-bg hidden" role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
+  <div class="modal" id="photoModalBox">
+    <h2 id="photoModalTitle" tabindex="-1">사진 상세</h2>
+    <img id="photoModalImg" src="" alt="첨부 사진 미리보기">
+    <p id="photoModalMeta" class="muted" style="margin:8px 0"></p>
+    <div class="row">
+      <button type="button" class="danger" id="btnDeletePhoto">이 사진 삭제</button>
+      <button type="button" class="ghost" id="btnCloseModal">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+let offset=0, curNo=null, curRole='물품전체', curView=null, prevViewBeforeDetail='searchView';
+let curTeacher='', curIsAdmin=false, serverPinRequired=false, loginTabMode='teacher';
+let curDetailUpdatedAt='', curDetailOtherWorkers=[], curDetailHasUnattributed=false;
+let ocrPick=null, ocrImageFile=null, ocrLastText='', ocrWholeFile=null, ocrDamageFile=null;
+let ocrStatus='불용대상', ocrActualLoc='', ocrRemark='', ocrStickerSavedFor=null, ocrSuggestedRole='스티커근접';
+let stickerPreviewUrl=null;
+let modalPhotoId=null, modalPhotoOwner='', modalReturnFocus=null, modalTempUrl=null;
+let toastTimer=null, suggestIdx=-1;
+let listAbort=null, listSeq=0, suggestAbort=null, suggestSeq=0;
+
+/* 일괄 업로드 상태 (브라우저 클라이언트 측 경량 큐) */
+let batchSeq=0;
+let batchRunning=false, batchStopRequested=false;
+let batchReviewQueue=[]; // { id, fileName, thumbUrl, storageBlob, isSticker, suggestedRole, selectedRole, reason, ocrText, capturedAt, conflictWorkers, candidates }
+let batchCompleted=[];   // { photoId, isAuto, matchMethod, fileName, role, score, uploadedBy, asset, disposalCheck }
+let batchSkipCount=0;
+let batchReviewFilter='all'; // 'all' | 'sticker' | 'nonsticker'
+
+window.addEventListener('beforeunload', e=>{
+  if(batchReviewQueue.length>0 || batchRunning){
+    e.preventDefault();
+    e.returnValue='';
+  }
+});
+
+// <label role="button" tabindex="0"> 키보드 Enter/Space 활성화
+document.addEventListener('keydown', e=>{
+  const t=e.target;
+  if(t && t.tagName==='LABEL' && t.getAttribute('role')==='button' && (e.key==='Enter'||e.key===' ')){
+    e.preventDefault();
+    const fid=t.getAttribute('for');
+    if(fid && !t.classList.contains('btn-disabled')){
+      const inp=document.getElementById(fid);
+      if(inp){ inp.value=''; inp.click(); }
+    }
+  }
+});
+
+function toast(msg){
+  const t=$('#toast');
+  t.textContent='';
+  requestAnimationFrame(()=>{ t.textContent=msg; t.classList.add('show'); });
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{ t.classList.remove('show'); }, 3000);
+}
+
+function photoUrl(id, thumb){
+  return '/api/photos/'+id+(thumb?'?thumb=1':'');
+}
+
+function eligClass(dc){
+  if(!dc) return 'elig-unk';
+  if(dc.status==='eligible') return 'elig-ok';
+  if(dc.status==='not_yet') return 'elig-no';
+  return 'elig-unk';
+}
+
+function eligIcon(dc){
+  if(!dc) return '⚪ ';
+  if(dc.status==='eligible') return '✅ ';
+  if(dc.status==='not_yet') return '⛔ ';
+  return '⚪ ';
+}
+
+function makeEligPill(dc){
+  const sp=document.createElement('span');
+  sp.className='elig-pill '+eligClass(dc);
+  sp.textContent=eligIcon(dc)+(dc?dc.short_text:'연수미지정');
+  return sp;
+}
+
+function statusBadgeClass(st){
+  if(st==='운용중') return 'badge st-inuse';
+  if(st==='불용대상') return 'badge st-disposal';
+  if(st==='위치변경') return 'badge st-moved';
+  return 'badge';
+}
+
+function makeWorkerBadge(workers, asset, photoCount){
+  const list=Array.isArray(workers) ? workers : [];
+  const others=list.filter(w=>w && w!==curTeacher);
+  if(others.length){
+    const b=document.createElement('span');
+    b.className='badge wrk-other';
+    b.textContent='⚠️ 타교사 작업: '+others.join(', ');
+    return b;
+  }
+  if(curTeacher && list.includes(curTeacher)){
+    const b=document.createElement('span');
+    b.className='badge wrk-mine';
+    b.textContent='👤 내 작업('+curTeacher+')';
+    return b;
+  }
+  const hasUnattr=list.length===0 && ((asset && asset.status && asset.status!=='미확인') || (photoCount||0)>0 || (asset && (asset.actual_location||asset.remark)));
+  if(hasUnattr){
+    const b=document.createElement('span');
+    b.className='badge wrk-other';
+    b.textContent='⚠️ 기존 작업 있음';
+    return b;
+  }
+  return null;
+}
+
+async function api(path,opts){
+  const o=Object.assign({credentials:'same-origin'}, opts||{});
+  const res=await fetch(path,o);
+  if(res.status===401){
+    showLogin('인증이 필요하거나 만료되었습니다. 다시 로그인하세요.', true);
+    const err=new Error('로그인이 필요합니다.');
+    err.status=401;
+    throw err;
+  }
+  if(!res.ok){
+    let m='요청 실패 ('+res.status+')';
+    let data=null;
+    try{ data=await res.json(); if(data && data.error) m=data.error; }catch(e){}
+    const err=new Error(m);
+    err.status=res.status;
+    err.data=data;
+    throw err;
+  }
+  return res.json();
+}
+
+/* 이미지 리사이즈/표준화 Blob 생성 */
+async function resizeImageToBlob(file, maxEdge=1280, quality=0.84){
+  if(!file || !file.type || !file.type.startsWith('image/')) return file;
+  try{
+    let bmp=null;
+    if(typeof createImageBitmap==='function'){
+      bmp=await createImageBitmap(file, {imageOrientation:'from-image'}).catch(()=>null);
+    }
+    if(!bmp){
+      bmp=await new Promise((resolve,reject)=>{
+        const img=new Image();
+        const url=URL.createObjectURL(file);
+        img.onload=()=>{ URL.revokeObjectURL(url); resolve(img); };
+        img.onerror=e=>{ URL.revokeObjectURL(url); reject(e); };
+        img.src=url;
+      });
+    }
+    const w=bmp.width||bmp.naturalWidth||0, h=bmp.height||bmp.naturalHeight||0;
+    if(!w||!h) return file;
+    const scale=Math.min(1, maxEdge/Math.max(w,h));
+    const tw=Math.max(1, Math.round(w*scale)), th=Math.max(1, Math.round(h*scale));
+    const canvas=document.createElement('canvas');
+    canvas.width=tw; canvas.height=th;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#ffffff';
+    ctx.fillRect(0,0,tw,th);
+    ctx.drawImage(bmp,0,0,tw,th);
+    if(typeof bmp.close==='function') bmp.close();
+    const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality));
+    if(!blob) return file;
+    const base=(file.name||'photo').replace(/\.[^.]+$/,'');
+    return new File([blob], base+'.jpg', {type:'image/jpeg'});
+  }catch(_){
+    return file;
+  }
+}
+
+/* OCR/AI 분석 전송용: 일반 JPEG/PNG/WebP 8MB 이하는 원본 해상도·EXIF 그대로 전송 */
+async function prepareOcrUploadFile(file){
+  const t=(file && file.type || '').toLowerCase();
+  const isStd=(t==='image/jpeg'||t==='image/jpg'||t==='image/png'||t==='image/webp');
+  if(isStd && file.size <= 8*1024*1024){
+    return file;
+  }
+  return resizeImageToBlob(file, 2560, 0.90);
+}
+
+async function prepareUploadFile(file, maxEdge=1600, quality=0.85){
+  return resizeImageToBlob(file, maxEdge, quality);
+}
+
+function isoFromLastModified(file){
+  if(!file || !file.lastModified) return '';
+  try{
+    const d=new Date(file.lastModified);
+    if(isNaN(d.getTime())) return '';
+    const pad=n=>String(n).padStart(2,'0');
+    return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  }catch(_){ return ''; }
+}
+
+function cleanupStickerPreview(){
+  if(stickerPreviewUrl){
+    try{ URL.revokeObjectURL(stickerPreviewUrl); }catch(_){}
+    stickerPreviewUrl=null;
+  }
+  const img=$('#stickerPreviewImg');
+  if(img) img.src='';
+}
+
+function show(view, focusHeading){
+  if(curView==='stickerView' && view!=='stickerView'){
+    cleanupStickerPreview();
+  }
+  curView=view;
+  ['homeView','batchView','stickerView','searchView','detailView','exportView'].forEach(id=>{
+    $('#'+id).classList.toggle('hidden', id!==view);
+  });
+  $('#pinCard').classList.toggle('hidden', !!view);
+  $('#headerActions').classList.toggle('hidden', !view);
+  if(focusHeading!==false){
+    const map={
+      homeView:'#homeHeading',
+      batchView:'#batchHeading',
+      stickerView:'#stickerHeading',
+      searchView:'#searchHeading',
+      detailView:'#dTitle',
+      exportView:'#exportHeading'
+    };
+    const target=view ? $(map[view]) : $('#pinHeading');
+    if(target) target.focus();
+  }
+}
+
+function setLoginMode(mode){
+  loginTabMode=mode==='admin'?'admin':'teacher';
+  const isAdm=loginTabMode==='admin';
+  $('#tabLoginTeacher').setAttribute('aria-selected', isAdm?'false':'true');
+  $('#tabLoginAdmin').setAttribute('aria-selected', isAdm?'true':'false');
+  $('#adminPwWrap').classList.toggle('hidden', !isAdm);
+  $('#lblTeacherInput').textContent=isAdm ? '관리자 아이디' : '교사명 (필수)';
+  if(isAdm){
+    $('#teacherInput').value='admin';
+    $('#teacherInput').readOnly=true;
+    $('#pinHelp').textContent=serverPinRequired
+      ? '관리자(admin) 비밀번호와 서버 접속 PIN을 입력하면 HWPX 불용결정조서 출력 등 관리자 기능을 사용할 수 있습니다.'
+      : '관리자 계정(admin) 비밀번호를 입력하면 HWPX 불용결정조서·엑셀 출력 및 일괄 관리 기능을 사용할 수 있습니다.';
+    $('#btnPin').textContent='관리자 로그인';
+    $('#adminPwInput').focus();
+  }else{
+    $('#teacherInput').readOnly=false;
+    if($('#teacherInput').value.trim().toLowerCase()==='admin'){
+      try{ $('#teacherInput').value=localStorage.getItem('school_teacher')||''; }catch(_){ $('#teacherInput').value=''; }
+      if($('#teacherInput').value.trim().toLowerCase()==='admin') $('#teacherInput').value='';
+    }
+    $('#adminPwInput').value='';
+    $('#pinHelp').textContent=serverPinRequired
+      ? '교사명과 서버 호스트에 설정된 PIN 번호를 함께 입력하세요.'
+      : '작업자 구분과 타교사 중복 작업 방지를 위해 교사명만 입력하면 바로 시작합니다.';
+    $('#btnPin').textContent='작업 시작하기';
+    $('#teacherInput').focus();
+  }
+}
+
+$('#tabLoginTeacher').addEventListener('click',()=>setLoginMode('teacher'));
+$('#tabLoginAdmin').addEventListener('click',()=>setLoginMode('admin'));
+$('#teacherInput').addEventListener('input',()=>{
+  const isTypedAdmin=$('#teacherInput').value.trim().toLowerCase()==='admin';
+  if(isTypedAdmin && loginTabMode!=='admin'){
+    $('#adminPwWrap').classList.remove('hidden');
+  }else if(!isTypedAdmin && loginTabMode!=='admin'){
+    $('#adminPwWrap').classList.add('hidden');
+  }
+});
+
+function showLogin(errMsg, needPin, preferAdmin){
+  if(typeof needPin==='boolean') serverPinRequired=needPin;
+  $('#pinWrap').classList.toggle('hidden', !serverPinRequired);
+  $('#pinError').textContent=errMsg||'';
+  show(null, true);
+  if(preferAdmin){
+    setLoginMode('admin');
+  }else{
+    setLoginMode('teacher');
+    if(!$('#teacherInput').value){
+      try{
+        const saved=localStorage.getItem('school_teacher')||'';
+        if(saved && saved.toLowerCase()!=='admin') $('#teacherInput').value=saved;
+      }catch(_){}
+    }
+  }
+}
+
+function populateSelect(el, locs){
+  const cur=el.value;
+  el.textContent='';
+  const allOpt=document.createElement('option');
+  allOpt.value=''; allOpt.textContent='전체 장소';
+  el.appendChild(allOpt);
+  for(const l of locs){
+    const o=document.createElement('option');
+    o.value=l; o.textContent=l;
+    el.appendChild(o);
+  }
+  el.value=[...el.options].some(o=>o.value===cur)?cur:'';
+}
+
+function populateTeacherControls(byTeacher){
+  const list=Array.isArray(byTeacher)?byTeacher:[];
+  // 1) 검색 화면 작업 교사 필터 갱신
+  const sel=$('#fWorker');
+  const prev=sel.value;
+  sel.textContent='';
+  const addOpt=(v,t)=>{ const o=document.createElement('option'); o.value=v; o.textContent=t; sel.appendChild(o); };
+  addOpt('', '전체 교사');
+  if(curTeacher) addOpt(curTeacher, '👤 내 작업만 ('+curTeacher+')');
+  addOpt('__unworked__', '🆕 아직 아무도 작업 안 함');
+  for(const ts of list){
+    if(ts.teacher && ts.teacher!==curTeacher){
+      addOpt(ts.teacher, '👥 '+ts.teacher+' 선생님 ('+ts.assets_worked+'건)');
+    }
+  }
+  sel.value=[...sel.options].some(o=>o.value===prev)?prev:'';
+
+  // 2) 홈 화면 교사별 작업 현황 카드 갱신
+  const card=$('#teacherStatsCard');
+  const chips=$('#teacherStatsChips');
+  chips.textContent='';
+  if(!list.length){
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  for(const ts of list){
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='chip'+(ts.teacher===curTeacher?' active':'');
+    b.textContent=(ts.teacher===curTeacher?'👤 ':'👥 ')+ts.teacher+' · 물품 '+ts.assets_worked+'건 / 사진 '+ts.photos_uploaded+'장';
+    b.addEventListener('click',()=>{
+      $('#fWorker').value=ts.teacher;
+      $('#fStatus').value='';
+      show('searchView');
+      refreshList();
+    });
+    chips.appendChild(b);
+  }
+}
+
+async function refreshHead(navigateHome){
+  try{
+    const h=await api('/api/health');
+    serverPinRequired=!!h.pin_required;
+    if(h.pin_required && !h.authenticated){
+      $('#headInfo').textContent='교사 로그인 및 PIN 인증 필요';
+      showLogin('', true);
+      return false;
+    }
+    curTeacher=(h.teacher||'').trim();
+    curIsAdmin=!!h.is_admin;
+    if(!curTeacher){
+      $('#headInfo').textContent='로그인 필요 · '+h.db;
+      showLogin('', serverPinRequired, false);
+      return false;
+    }
+    const sw=$('#btnSwitchTeacher');
+    sw.classList.toggle('admin', curIsAdmin);
+    sw.textContent=curIsAdmin ? '🛡️ 관리자(admin) · 로그아웃' : ('👤 '+curTeacher+' 선생님 · 변경');
+    const expTag=$('#homeExportTag');
+    expTag.textContent=curIsAdmin ? '사용 가능' : '관리자 로그인 필요';
+    const sem=h.semantic_engine?(' · '+h.semantic_engine):'';
+    $('#headInfo').textContent=h.db+' · 전체 '+h.total.toLocaleString()+'건 · 사진 '+h.photos.toLocaleString()+'장'+sem;
+    const done=h.total-h.unchecked;
+    const eligNote=(typeof h.eligible_disposal==='number')
+      ? (' · ✅ 불용가능 '+h.eligible_disposal.toLocaleString()+'건 / ⛔ 불용불가 '+(h.not_yet_disposal||0).toLocaleString()+'건')
+      : '';
+    $('#homeStats').textContent='실사 완료 '+done.toLocaleString()+' / '+h.total.toLocaleString()+'건 ('+(h.total?Math.round(done*100/h.total):0)+'%)'+eligNote;
+    const [locs, st]=await Promise.all([api('/api/locations'), api('/api/stats').catch(()=>null)]);
+    populateSelect($('#homeLoc'), locs);
+    populateSelect($('#fLoc'), locs);
+    populateSelect($('#expLoc'), locs);
+    populateTeacherControls(st ? st.by_teacher : []);
+    $('#pinError').textContent='';
+    if(navigateHome || !curView) show('homeView', navigateHome);
+    return true;
+  }catch(e){
+    $('#headInfo').textContent='서버 연결 실패: '+e.message;
+    showLogin(e.message, serverPinRequired, false);
+    return false;
+  }
+}
+
+async function submitLogin(){
+  const teacher=$('#teacherInput').value.trim();
+  const enteredPin=$('#pinInput').value.trim();
+  const password=$('#adminPwInput').value;
+  if(!teacher){
+    $('#pinError').textContent='교사명을 입력하세요.';
+    $('#teacherInput').focus();
+    return;
+  }
+  const isAdm=teacher.toLowerCase()==='admin';
+  if(isAdm && !password.trim()){
+    $('#adminPwWrap').classList.remove('hidden');
+    $('#pinError').textContent='관리자 비밀번호를 입력하세요.';
+    $('#adminPwInput').focus();
+    return;
+  }
+  $('#btnPin').disabled=true;
+  $('#pinError').textContent='';
+  try{
+    const res=await fetch('/api/auth',{
+      method:'POST',
+      credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({teacher, pin:enteredPin, password})
+    });
+    if(!res.ok){
+      let m='로그인에 실패했습니다.';
+      try{ const j=await res.json(); if(j.error) m=j.error; }catch(_){}
+      $('#pinError').textContent=m;
+      return;
+    }
+    const j=await res.json();
+    curTeacher=j.teacher || teacher;
+    curIsAdmin=!!j.is_admin;
+    if(!curIsAdmin){
+      try{ localStorage.setItem('school_teacher', curTeacher); }catch(_){}
+    }
+    $('#pinInput').value='';
+    $('#adminPwInput').value='';
+    toast(curIsAdmin ? '관리자(admin)로 로그인되었습니다.' : (curTeacher+' 선생님으로 로그인되었습니다.'));
+    await refreshHead(batchReviewQueue.length===0);
+    if(batchReviewQueue.length>0) show('batchView');
+  }catch(e){
+    $('#pinError').textContent='연결 오류: '+e.message;
+  }finally{
+    $('#btnPin').disabled=false;
+  }
+}
+
+$('#btnPin').addEventListener('click', submitLogin);
+$('#teacherInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){
+    e.preventDefault();
+    if($('#teacherInput').value.trim().toLowerCase()==='admin'){
+      $('#adminPwWrap').classList.remove('hidden');
+      $('#adminPwInput').focus();
+    }else if(serverPinRequired && !$('#pinInput').value.trim()){
+      $('#pinInput').focus();
+    }else{
+      submitLogin();
+    }
+  }
+});
+$('#adminPwInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){
+    e.preventDefault();
+    if(serverPinRequired && !$('#pinInput').value.trim()) $('#pinInput').focus();
+    else submitLogin();
+  }
+});
+$('#pinInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); submitLogin(); }
+});
+
+$('#btnSwitchTeacher').addEventListener('click',async()=>{
+  if(batchRunning){ toast('일괄 AI 분석 진행 중에는 계정을 변경할 수 없습니다.'); return; }
+  const label=curIsAdmin ? '관리자(admin)' : (curTeacher+' 선생님');
+  if(!confirm(label+' 로그아웃 후 다른 계정으로 로그인할까요?')) return;
+  try{ await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); }catch(_){}
+  curTeacher=''; curIsAdmin=false;
+  $('#teacherInput').value='';
+  showLogin('교사명 또는 관리자(admin)로 로그인하세요.', serverPinRequired, false);
+});
+
+$('#btnHeaderUpload').addEventListener('click',()=>{
+  show('batchView');
+  updateBatchCounters();
+  renderReviewQueue();
+  renderCompletedList();
+});
+
+/* =====================================================================
+ * 기능3 (관리자 전용): 웹 HWPX 불용결정조서 & 결과 엑셀 다운로드
+ * ===================================================================== */
+async function loadExportMeta(){
+  $('#exportStatus').textContent='설정과 장소별 통계를 불러오는 중…';
+  try{
+    const m=await api('/api/export/meta');
+    if(!$('#expOrg').value && m.org) $('#expOrg').value=m.org;
+    if(!$('#expTitle').value && m.title) $('#expTitle').value=m.title;
+    if(!$('#expDate').value && m.date) $('#expDate').value=m.date;
+    if(!$('#expDept').value && m.dept) $('#expDept').value=m.dept;
+    if(!$('#expUsage').value && m.usage) $('#expUsage').value=m.usage;
+    if(!$('#expAccount').value && m.account) $('#expAccount').value=m.account;
+    if(!$('#expOpinion').value && m.opinion) $('#expOpinion').value=m.opinion;
+    if(m.unit) $('#expUnit').value=m.unit;
+    if(m.amount_unit) $('#expAmountUnit').value=m.amount_unit;
+    if(!$('#expReplaceFrom').value && m.replace_from) $('#expReplaceFrom').value=m.replace_from;
+    const lines=(m.location_stats||[]).map(([loc, tot, done])=>{
+      const pct=tot?Math.round(done*100/tot):0;
+      return (loc||'(미등록)')+' · 전체 '+tot+'건 · 완료 '+done+'건 ('+pct+'%)';
+    });
+    $('#exportLocStats').textContent=lines.length ? lines.join('\n') : '등록된 보관장소가 없습니다.';
+    $('#exportStatus').textContent='';
+  }catch(e){
+    $('#exportStatus').textContent='불러오기 실패: '+e.message;
+  }
+}
+
+$('#btnExportMode').addEventListener('click',async()=>{
+  if(!curIsAdmin){
+    if(confirm('HWPX 불용결정조서 출력은 관리자(admin) 전용 기능입니다.\n지금 관리자 로그인 화면으로 이동할까요?')){
+      try{ await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); }catch(_){}
+      curTeacher=''; curIsAdmin=false;
+      showLogin('관리자(admin) 비밀번호를 입력하세요.', serverPinRequired, true);
+    }
+    return;
+  }
+  show('exportView');
+  await loadExportMeta();
+});
+$('#btnRefreshExportMeta').addEventListener('click', loadExportMeta);
+$('#expMode').addEventListener('change',()=>{
+  $('#expLocWrap').classList.toggle('hidden', $('#expMode').value!=='location');
+});
+
+async function triggerBinaryDownload(res, fallbackName){
+  const enc=res.headers.get('x-export-filename');
+  let fname=fallbackName;
+  if(enc){ try{ fname=decodeURIComponent(enc); }catch(_){} }
+  const blob=await res.blob();
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>{ try{ URL.revokeObjectURL(url); }catch(_){} }, 5000);
+  return fname;
+}
+
+$('#btnGenHwpx').addEventListener('click',async()=>{
+  $('#btnGenHwpx').disabled=true;
+  $('#exportStatus').textContent='HWPX 불용결정조서를 생성하고 있습니다…';
+  try{
+    const fd=new FormData();
+    fd.append('org', $('#expOrg').value.trim());
+    fd.append('title', $('#expTitle').value.trim());
+    fd.append('date', $('#expDate').value.trim());
+    fd.append('dept', $('#expDept').value.trim());
+    fd.append('usage', $('#expUsage').value.trim());
+    fd.append('account', $('#expAccount').value.trim());
+    fd.append('opinion', $('#expOpinion').value.trim());
+    fd.append('unit', $('#expUnit').value.trim());
+    fd.append('amount_unit', $('#expAmountUnit').value.trim());
+    fd.append('replace_from', $('#expReplaceFrom').value.trim());
+    fd.append('mode', $('#expMode').value);
+    fd.append('location', $('#expLoc').value);
+    fd.append('photo_only', $('#chkExportPhotoOnly').checked ? 'true' : 'false');
+    const tplFile=$('#inpExportTpl').files && $('#inpExportTpl').files[0];
+    if(tplFile) fd.append('template', tplFile, tplFile.name);
+
+    const res=await fetch('/api/export/hwpx', {method:'POST', credentials:'same-origin', body:fd});
+    if(!res.ok){
+      let m='HWPX 생성 실패 ('+res.status+')';
+      try{ const j=await res.json(); if(j.error) m=j.error; }catch(_){}
+      throw new Error(m);
+    }
+    const fname=await triggerBinaryDownload(res, '불용결정조서.hwpx');
+    $('#exportStatus').textContent='✅ 다운로드 완료: '+fname;
+    toast('HWPX 다운로드 완료: '+fname);
+  }catch(e){
+    $('#exportStatus').textContent='오류: '+e.message;
+    toast(e.message);
+  }finally{
+    $('#btnGenHwpx').disabled=false;
+  }
+});
+
+$('#btnGenXlsx').addEventListener('click',async()=>{
+  $('#btnGenXlsx').disabled=true;
+  $('#exportStatus').textContent='결과 엑셀(.xlsx)을 생성하고 있습니다…';
+  try{
+    const res=await fetch('/api/export/xlsx', {
+      method:'POST',
+      credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        mode: $('#expMode').value,
+        location: $('#expLoc').value,
+        photo_only: $('#chkExportPhotoOnly').checked
+      })
+    });
+    if(!res.ok){
+      let m='엑셀 생성 실패 ('+res.status+')';
+      try{ const j=await res.json(); if(j.error) m=j.error; }catch(_){}
+      throw new Error(m);
+    }
+    const fname=await triggerBinaryDownload(res, '물품실사결과.xlsx');
+    $('#exportStatus').textContent='✅ 다운로드 완료: '+fname;
+    toast('엑셀 다운로드 완료: '+fname);
+  }catch(e){
+    $('#exportStatus').textContent='오류: '+e.message;
+    toast(e.message);
+  }finally{
+    $('#btnGenXlsx').disabled=false;
+  }
+});
+
+$('#btnBulkDisposal').addEventListener('click',async()=>{
+  if(!confirm('사진이 첨부되어 있으나 아직 "미확인" 상태인 물품을 모두 "불용대상"으로 일괄 전환할까요?')) return;
+  $('#btnBulkDisposal').disabled=true;
+  try{
+    const r=await api('/api/admin/bulk-mark-disposal', {method:'POST'});
+    const msg='✅ 사진 있는 미확인 물품 '+r.updated+'건을 불용대상으로 전환했습니다.';
+    $('#exportStatus').textContent=msg;
+    toast(msg);
+    await loadExportMeta();
+    refreshHead(false);
+  }catch(e){
+    $('#exportStatus').textContent='전환 실패: '+e.message;
+    toast(e.message);
+  }finally{
+    $('#btnBulkDisposal').disabled=false;
+  }
+});
+
+refreshHead(true);
+
+document.querySelectorAll('[data-back]').forEach(b=>b.addEventListener('click',()=>show('homeView')));
+
+/* =====================================================================
+ * 기능0: 다중 사진 일괄 업로드 + 내장 AI 스티커/비-스티커 자동분류·매칭
+ * ===================================================================== */
+function updateBatchCounters(){
+  const autoCnt=batchCompleted.filter(x=>x.isAuto).length;
+  const revCnt=batchReviewQueue.length;
+  const stCnt=batchReviewQueue.filter(x=>x.isSticker).length;
+  const nonCnt=revCnt-stCnt;
+  $('#cntAuto').textContent=String(autoCnt);
+  $('#cntReview').textContent=String(revCnt);
+  $('#cntSkip').textContent=String(batchSkipCount);
+  $('#tabRfAll').textContent='전체 ('+revCnt+')';
+  $('#tabRfSticker').textContent='🏷️ 스티커 검수 ('+stCnt+')';
+  $('#tabRfNonSticker').textContent='🖼️ 비-스티커 ('+nonCnt+')';
+  $('#reviewQueueSection').classList.toggle('hidden', revCnt===0);
+  $('#autoMatchedSection').classList.toggle('hidden', batchCompleted.length===0);
+  const pb=$('#homePendingBadge');
+  if(revCnt>0){
+    pb.textContent='수동 검수 '+revCnt+'장';
+    pb.classList.remove('hidden');
+  }else{
+    pb.classList.add('hidden');
+  }
+}
+
+function revokeReviewItem(item){
+  if(item && item.thumbUrl){
+    try{ URL.revokeObjectURL(item.thumbUrl); }catch(_){}
+    item.thumbUrl=null;
+  }
+}
+
+function removeReviewItem(id){
+  const idx=batchReviewQueue.findIndex(x=>x.id===id);
+  if(idx>=0){
+    revokeReviewItem(batchReviewQueue[idx]);
+    batchReviewQueue.splice(idx,1);
+    const el=document.getElementById('rev-card-'+id);
+    if(el) el.remove();
+    if(!$('#reviewQueueList').children.length) renderReviewQueue();
+    updateBatchCounters();
+  }
+}
+
+$('#btnBatchMode').addEventListener('click',()=>{
+  show('batchView');
+  updateBatchCounters();
+  renderReviewQueue();
+  renderCompletedList();
+});
+$('#btnSearchToBatch').addEventListener('click',()=>{
+  show('batchView');
+  updateBatchCounters();
+  renderReviewQueue();
+  renderCompletedList();
+});
+$('#inpBatchFiles').addEventListener('change',e=>{
+  const files=e.target.files;
+  if(files&&files.length) runBatchFiles(files);
+  e.target.value='';
+});
+$('#inpBatchCam').addEventListener('change',e=>{
+  const files=e.target.files;
+  if(files&&files.length) runBatchFiles(files);
+  e.target.value='';
+});
+
+// 드래그 앤 드롭 지원
+const dz=$('#batchDropzone');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{
+  e.preventDefault(); e.stopPropagation(); dz.classList.add('dragover');
+}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{
+  e.preventDefault(); e.stopPropagation(); dz.classList.remove('dragover');
+}));
+dz.addEventListener('drop',e=>{
+  const files=e.dataTransfer && e.dataTransfer.files;
+  if(files && files.length) runBatchFiles(files);
+});
+
+$('#btnBatchStop').addEventListener('click',()=>{
+  batchStopRequested=true;
+  $('#btnBatchStop').disabled=true;
+  toast('현재 처리 중인 사진이 끝난 뒤 일괄 분석을 중단합니다.');
+});
+
+$('#btnClearReview').addEventListener('click',()=>{
+  if(!batchReviewQueue.length) return;
+  if(!confirm('수동 검수 대기열의 사진 '+batchReviewQueue.length+'장을 모두 비울까요? (아직 DB에 저장되지 않은 사진입니다)')) return;
+  batchReviewQueue.forEach(revokeReviewItem);
+  batchReviewQueue=[];
+  renderReviewQueue();
+  updateBatchCounters();
+});
+
+$('#btnClearAuto').addEventListener('click',()=>{
+  batchCompleted=[];
+  renderCompletedList();
+  updateBatchCounters();
+});
+
+document.querySelectorAll('[data-rfilter]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    batchReviewFilter=btn.dataset.rfilter;
+    document.querySelectorAll('[data-rfilter]').forEach(b=>b.setAttribute('aria-selected', b===btn?'true':'false'));
+    renderReviewQueue();
+  });
+});
+
+function setBatchInputsDisabled(disabled){
+  $('#lblBatchFiles').classList.toggle('btn-disabled', disabled);
+  $('#lblBatchCam').classList.toggle('btn-disabled', disabled);
+  $('#inpBatchFiles').disabled=disabled;
+  $('#inpBatchCam').disabled=disabled;
+}
+
+async function runBatchFiles(fileList){
+  const files=[...fileList].filter(f=>!f.type || f.type.startsWith('image/'));
+  if(!files.length){ toast('이미지 파일을 선택하세요.'); return; }
+  if(batchRunning){ toast('이미 일괄 AI 분석이 진행 중입니다.'); return; }
+  batchRunning=true;
+  batchStopRequested=false;
+  setBatchInputsDisabled(true);
+  $('#btnBatchStop').disabled=false;
+  $('#batchProgressArea').classList.remove('hidden');
+
+  const autoAttach=$('#chkAutoAttach').checked;
+  const skipOther=$('#chkSkipOtherTeacher').checked;
+  const autoStatusMode=$('#selAutoStatus').value || 'keep';
+  const activeLoc=$('#homeLoc').value || '';
+  let doneAuto=0, doneRev=0, doneSkip=0, processedCount=0, stoppedAuth=false;
+
+  try{
+    for(let i=0;i<files.length;i++){
+      if(batchStopRequested) break;
+      const raw=files[i];
+      const pct=Math.round((i*100)/files.length);
+      $('#batchProgressBar').style.width=pct+'%';
+      $('#batchProgressTrack').setAttribute('aria-valuenow', String(pct));
+      $('#batchProgressText').textContent='AI 분석 중 ('+(i+1)+'/'+files.length+'): '+raw.name;
+
+      try{
+        const uploadFile=await prepareOcrUploadFile(raw);
+        const fd=new FormData();
+        fd.append('image', uploadFile, raw.name||'photo.jpg');
+        fd.append('file_name', raw.name||'photo.jpg');
+        fd.append('auto_attach', autoAttach?'true':'false');
+        fd.append('skip_other_teacher', skipOther?'true':'false');
+        fd.append('auto_status_mode', autoStatusMode);
+        if(activeLoc) fd.append('loc', activeLoc);
+        const cTs=isoFromLastModified(raw);
+        if(cTs) fd.append('client_captured_at', cTs);
+
+        const r=await api('/api/batch/analyze',{method:'POST',body:fd});
+        processedCount++;
+
+        if(r.outcome==='auto_attached' && r.auto_attached){
+          doneAuto++;
+          batchCompleted.unshift({
+            photoId: r.auto_attached.photo_id,
+            isAuto: true,
+            matchMethod: '웹일괄AI매칭',
+            fileName: r.file_name || raw.name,
+            role: r.auto_attached.role || r.suggested_role,
+            score: r.auto_attached.score || r.top_score || 0,
+            uploadedBy: r.auto_attached.uploaded_by || curTeacher,
+            asset: r.auto_attached.asset,
+            disposalCheck: r.auto_attached.disposal_check
+          });
+          renderCompletedList();
+        }else if(r.outcome==='duplicate_skipped'){
+          doneSkip++;
+          batchSkipCount++;
+        }else{
+          doneRev++;
+          const thumbFile=await resizeImageToBlob(raw, 240, 0.78);
+          const storageBlob=await resizeImageToBlob(raw, 1280, 0.84);
+          const thumbUrl=URL.createObjectURL(thumbFile);
+          const item={
+            id: ++batchSeq,
+            fileName: r.file_name || raw.name,
+            thumbUrl,
+            storageBlob,
+            isSticker: !!r.is_sticker,
+            suggestedRole: r.suggested_role || '물품전체',
+            selectedRole: r.suggested_role || '물품전체',
+            reason: r.reason || '',
+            ocrText: r.ocr_text || '',
+            capturedAt: r.captured_at || cTs || '',
+            conflictWorkers: r.conflict_workers || [],
+            candidates: r.candidates || []
+          };
+          batchReviewQueue.push(item);
+          appendReviewCardIfVisible(item);
+        }
+      }catch(err){
+        if(err && err.status===401){
+          stoppedAuth=true;
+          break;
+        }
+        processedCount++;
+        doneSkip++;
+        batchSkipCount++;
+        toast((raw.name||'사진')+' 분석 오류: '+err.message);
+      }
+      updateBatchCounters();
+    }
+    const finalPct=Math.round((processedCount*100)/files.length);
+    $('#batchProgressBar').style.width=finalPct+'%';
+    $('#batchProgressTrack').setAttribute('aria-valuenow', String(finalPct));
+    const summary='AI 자동매칭 '+doneAuto+'장 · 수동검수 '+doneRev+'장'+(doneSkip?(' · 중복/오류 '+doneSkip+'장'):'');
+    if(stoppedAuth){
+      $('#batchProgressText').textContent='인증 만료로 중단됨 ('+processedCount+'/'+files.length+') — '+summary;
+    }else if(batchStopRequested){
+      $('#batchProgressText').textContent='사용자 중단 ('+processedCount+'/'+files.length+') — '+summary;
+    }else{
+      $('#batchProgressText').textContent='완료 ('+processedCount+'/'+files.length+'): '+summary;
+    }
+    toast(summary);
+    if(doneAuto>0) refreshHead(false);
+  }finally{
+    batchRunning=false;
+    batchStopRequested=false;
+    setBatchInputsDisabled(false);
+    $('#btnBatchStop').disabled=false;
+  }
+}
+
+async function attachReviewItemToAsset(item, asset, score, cardEl, otherWorkers){
+  if(otherWorkers && otherWorkers.length){
+    if(!confirm('⚠️ 다른 교사('+otherWorkers.join(', ')+')가 이미 작업한 물품입니다.\n그래도 이 사진을 추가로 연결할까요?')){
+      return;
+    }
+  }
+  const btns=cardEl ? [...cardEl.querySelectorAll('button,input')] : [];
+  btns.forEach(el=>{ el.disabled=true; });
+  try{
+    const fd=new FormData();
+    fd.append('image', item.storageBlob, item.fileName||'photo.jpg');
+    fd.append('role', item.selectedRole || item.suggestedRole || '물품전체');
+    if(item.ocrText) fd.append('ocr_text', item.ocrText);
+    if(item.capturedAt) fd.append('captured_at', item.capturedAt);
+    fd.append('match_method', item.isSticker ? '웹검수확정' : '웹수동연결');
+    if(typeof score==='number' && score>0) fd.append('match_score', String(score));
+    fd.append('dedup', '1');
+    const res=await api('/api/assets/'+encodeURIComponent(asset.asset_manage_no)+'/photos',{method:'POST',body:fd});
+    if(res.duplicate){
+      toast('이미 동일한 사진이 첨부되어 있습니다: '+(asset.item_name||asset.asset_manage_no));
+    }else{
+      toast('연결 저장 완료: '+(asset.item_name||asset.asset_manage_no));
+      const detail=await api('/api/assets/'+encodeURIComponent(asset.asset_manage_no)).catch(()=>null);
+      batchCompleted.unshift({
+        photoId: res.photo_id,
+        isAuto: false,
+        matchMethod: item.isSticker ? '웹검수확정' : '웹수동연결',
+        fileName: item.fileName,
+        role: item.selectedRole || item.suggestedRole || '물품전체',
+        score: score || 0,
+        uploadedBy: res.uploaded_by || curTeacher,
+        asset: detail ? detail.asset : asset,
+        disposalCheck: detail ? detail.disposal_check : null
+      });
+      renderCompletedList();
+    }
+    removeReviewItem(item.id);
+    refreshHead(false);
+  }catch(e){
+    toast('연결 실패: '+e.message);
+    btns.forEach(el=>{ el.disabled=false; });
+  }
+}
+
+function renderCompletedList(){
+  const box=$('#autoMatchedList');
+  box.textContent='';
+  for(const m of batchCompleted){
+    const row=document.createElement('div');
+    row.className='auto-row';
+    const imgBtn=document.createElement('button');
+    imgBtn.type='button'; imgBtn.className='review-thumb-btn';
+    imgBtn.setAttribute('aria-label', m.fileName+' 크게 보기');
+    const img=document.createElement('img');
+    img.src=photoUrl(m.photoId, true);
+    img.alt=m.fileName;
+    imgBtn.appendChild(img);
+    imgBtn.addEventListener('click',()=>openPhotoModal({
+      photo_id: m.photoId,
+      photo_role: m.role,
+      match_method: m.matchMethod,
+      uploaded_by: m.uploadedBy || '',
+      captured_at: ''
+    }, imgBtn, true));
+
+    const info=document.createElement('div');
+    info.className='info';
+    const head=document.createElement('div');
+    head.className='item-head';
+    const nm=document.createElement('strong');
+    nm.textContent=(m.asset.item_name||m.asset.asset_manage_no);
+    head.append(nm, makeEligPill(m.disposalCheck));
+    const sub=document.createElement('div');
+    sub.className='muted';
+    const methodLabel=m.isAuto ? ('AI 자동매칭 '+Math.round((m.score||0)*100)+'%') : m.matchMethod;
+    sub.textContent=[m.fileName, m.role, methodLabel, m.uploadedBy?(m.uploadedBy+' 선생님'):'', m.asset.asset_manage_no, m.asset.actual_location||m.asset.location].filter(Boolean).join(' · ');
+    const btns=document.createElement('div');
+    btns.className='chips';
+    const bDet=document.createElement('button');
+    bDet.type='button'; bDet.className='chip'; bDet.textContent='상세 보기';
+    bDet.addEventListener('click',()=>openDetail(m.asset.asset_manage_no, true, 'batchView'));
+    const bUndo=document.createElement('button');
+    bUndo.type='button'; bUndo.className='chip'; bUndo.style.color='var(--bad)'; bUndo.textContent='연결 취소(삭제)';
+    bUndo.addEventListener('click',async()=>{
+      if(!confirm('연결된 사진(#'+m.photoId+')을 DB에서 삭제할까요?')) return;
+      try{
+        await api('/api/photos/'+m.photoId,{method:'DELETE'});
+        batchCompleted=batchCompleted.filter(x=>x.photoId!==m.photoId);
+        renderCompletedList();
+        updateBatchCounters();
+        refreshHead(false);
+        toast('사진 연결을 취소했습니다.');
+      }catch(e){ toast('취소 실패: '+e.message); }
+    });
+    btns.append(bDet, bUndo);
+    info.append(head, sub, btns);
+    row.append(imgBtn, info);
+    box.appendChild(row);
+  }
+}
+
+function getRecentAssets(){
+  const out=[], seen=new Set();
+  for(const m of batchCompleted){
+    if(m.asset && !seen.has(m.asset.asset_manage_no)){
+      seen.add(m.asset.asset_manage_no);
+      out.push(m);
+      if(out.length>=3) break;
+    }
+  }
+  return out;
+}
+
+function buildReviewCard(item, recentAssets){
+  const card=document.createElement('div');
+  card.id='rev-card-'+item.id;
+  card.className='review-card'+(item.conflictWorkers&&item.conflictWorkers.length?' conflict':'');
+
+  if(item.conflictWorkers && item.conflictWorkers.length){
+    const wb=document.createElement('div');
+    wb.className='warn-banner';
+    wb.style.marginTop='0';
+    wb.textContent='⚠️ 타교사 중복작업 보호: '+item.conflictWorkers.join(', ')+' 선생님이 이미 작업한 물품으로 자동 매칭되어 수동 확인으로 보냈습니다.';
+    card.appendChild(wb);
+  }
+
+  const top=document.createElement('div');
+  top.className='review-top';
+  const tBtn=document.createElement('button');
+  tBtn.type='button'; tBtn.className='review-thumb-btn';
+  tBtn.setAttribute('aria-label', item.fileName+' 고해상도 미리보기 크게 보기');
+  const tImg=document.createElement('img');
+  tImg.className='review-thumb';
+  tImg.src=item.thumbUrl;
+  tImg.alt=item.fileName;
+  tBtn.appendChild(tImg);
+  tBtn.addEventListener('click',()=>{
+    // 모달에서는 흐릿한 240px 썸네일이 아니라 1280px storageBlob 원본 해상도로 확대 표시
+    const hiUrl=URL.createObjectURL(item.storageBlob);
+    openPreviewModal(hiUrl, item.fileName, item.reason, tBtn, true);
+  });
+
+  const meta=document.createElement('div');
+  meta.className='review-meta';
+  const titleRow=document.createElement('div');
+  titleRow.className='item-head';
+  const nm=document.createElement('span');
+  nm.className='review-name';
+  nm.textContent=item.fileName;
+  const aiTag=document.createElement('span');
+  aiTag.className='badge '+(item.isSticker?'ai-sticker':'ai-whole');
+  aiTag.textContent=item.isSticker?'🏷️ AI: 스티커 사진':'🖼️ AI: 스티커 없음(외형)';
+  titleRow.append(nm, aiTag);
+
+  const rsn=document.createElement('div');
+  rsn.className='muted';
+  rsn.style.marginTop='3px';
+  rsn.textContent=item.reason;
+
+  meta.append(titleRow, rsn);
+  if(item.ocrText){
+    const pre=document.createElement('pre');
+    pre.className='ocr-pre';
+    pre.textContent='AI 판독: '+item.ocrText;
+    meta.appendChild(pre);
+  }
+
+  const roleRow=document.createElement('div');
+  roleRow.className='chips';
+  for(const rOpt of ['물품전체','스티커근접','파손증빙']){
+    const rb=document.createElement('button');
+    rb.type='button';
+    rb.className='chip'+(item.selectedRole===rOpt?' active':'');
+    rb.textContent=rOpt;
+    rb.addEventListener('click',()=>{
+      item.selectedRole=rOpt;
+      roleRow.querySelectorAll('button').forEach(x=>x.classList.toggle('active', x===rb));
+    });
+    roleRow.appendChild(rb);
+  }
+  const skipBtn=document.createElement('button');
+  skipBtn.type='button'; skipBtn.className='chip'; skipBtn.style.color='var(--bad)';
+  skipBtn.textContent='목록에서 제외';
+  skipBtn.addEventListener('click',()=>removeReviewItem(item.id));
+  roleRow.appendChild(skipBtn);
+  meta.appendChild(roleRow);
+  top.append(tBtn, meta);
+  card.appendChild(top);
+
+  // 1) AI 추천 후보
+  if(item.candidates && item.candidates.length){
+    const ch=document.createElement('div');
+    ch.className='muted';
+    ch.style.margin='8px 0 4px';
+    ch.style.fontWeight='700';
+    ch.textContent='AI 추천 DB 후보 (누르면 즉시 연결):';
+    card.appendChild(ch);
+    for(const c of item.candidates.slice(0,4)){
+      const a=c.asset;
+      const cb=document.createElement('button');
+      cb.type='button'; cb.className='cand';
+      const sc=document.createElement('span');
+      sc.className='score'; sc.textContent=Math.round(c.score*100)+'%';
+      const hd=document.createElement('div'); hd.className='item-head';
+      const t=document.createElement('span'); t.className='n'; t.textContent=a.item_name||a.asset_manage_no;
+      hd.append(t, makeEligPill(c.disposal_check));
+      const wb=makeWorkerBadge(c.workers, a, c.photo_count);
+      const m=document.createElement('div'); m.className='muted'; m.style.marginTop='2px';
+      m.textContent=['['+(a.status||'미확인')+']', c.photo_count?('사진 '+c.photo_count+'장'):'', a.asset_manage_no, a.actual_location||a.location, a.acq_date].filter(Boolean).join(' · ');
+      cb.append(sc, hd);
+      if(wb){ const wwrap=document.createElement('div'); wwrap.style.marginTop='3px'; wwrap.appendChild(wb); cb.appendChild(wwrap); }
+      cb.appendChild(m);
+      const others=c.other_workers || [];
+      cb.addEventListener('click',()=>attachReviewItemToAsset(item, a, c.score, card, others));
+      card.appendChild(cb);
+    }
+  }
+
+  // 2) 최근 연결된 물품 빠른 연결 칩
+  if(recentAssets.length){
+    const rh=document.createElement('div');
+    rh.className='muted';
+    rh.style.margin='6px 0 2px';
+    rh.textContent='방금 연결한 물품에 바로 이어 붙이기:';
+    const rc=document.createElement('div');
+    rc.className='chips';
+    for(const m of recentAssets){
+      const b=document.createElement('button');
+      b.type='button'; b.className='chip';
+      b.textContent='📎 '+(m.asset.item_name||m.asset.asset_manage_no)+' ('+(m.asset.actual_location||m.asset.location||'-')+')';
+      b.addEventListener('click',()=>attachReviewItemToAsset(item, m.asset, 0, card, []));
+      rc.appendChild(b);
+    }
+    card.append(rh, rc);
+  }
+
+  // 3) 인라인 DB 수동 검색 (유의어·타교사 배지·AbortController 포함)
+  const inpId='rev-search-'+item.id;
+  const sLbl=document.createElement('label');
+  sLbl.setAttribute('for', inpId);
+  sLbl.textContent='DB 물품 직접 검색하여 연결 (품명·관리번호·초성·유의어)';
+  const sInp=document.createElement('input');
+  sInp.type='search';
+  sInp.id=inpId;
+  sInp.placeholder='예: 복사기, 레이저프린터, ㅂㅅㄱ, 307';
+  const curLoc=$('#homeLoc').value||'';
+  let chkLoc=null;
+  let locRow=null;
+  if(curLoc){
+    locRow=document.createElement('label');
+    locRow.className='chk-row';
+    locRow.style.fontSize='12px';
+    chkLoc=document.createElement('input');
+    chkLoc.type='checkbox';
+    chkLoc.checked=false;
+    const sp=document.createElement('span');
+    sp.textContent='현재 작업 교실('+curLoc+') 안에서만 검색';
+    locRow.append(chkLoc, sp);
+  }
+  const sRes=document.createElement('div');
+  sRes.className='inline-search-res hidden';
+  let sTimer=null, sAbort=null, sSeq=0;
+  const runInlineSearch=()=>{
+    clearTimeout(sTimer);
+    const qv=sInp.value.trim();
+    if(!qv){
+      if(sAbort) sAbort.abort();
+      sSeq++;
+      sRes.classList.add('hidden');
+      sRes.textContent='';
+      return;
+    }
+    sTimer=setTimeout(async()=>{
+      if(sAbort) sAbort.abort();
+      sAbort=new AbortController();
+      const mySeq=++sSeq;
+      try{
+        const locVal=(chkLoc && chkLoc.checked) ? curLoc : '';
+        const qs=new URLSearchParams({q:qv, loc:locVal, limit:'6', offset:'0'});
+        const r=await api('/api/assets?'+qs, {signal:sAbort.signal});
+        if(mySeq!==sSeq) return;
+        const rows=r.rows||[];
+        const rel=r.related_rows||[];
+        const dcs=r.disposal_checks||{};
+        const pcs=r.photo_counts||{};
+        const wrks=r.asset_workers||{};
+        sRes.textContent='';
+        const addRow=(a, extraTag)=>{
+          const ab=document.createElement('button');
+          ab.type='button'; ab.className='item-btn';
+          const hd=document.createElement('div'); hd.className='item-head';
+          const t=document.createElement('span'); t.className='n'; t.textContent=a.item_name||a.asset_manage_no;
+          hd.append(t, makeEligPill(dcs[a.asset_manage_no]));
+          const wlist=wrks[a.asset_manage_no]||[];
+          const wb=makeWorkerBadge(wlist, a, pcs[a.asset_manage_no]||0);
+          const mt=document.createElement('span'); mt.className='m';
+          mt.textContent=[extraTag||'', '['+a.status+']', pcs[a.asset_manage_no]?('사진 '+pcs[a.asset_manage_no]+'장'):'', a.asset_manage_no, a.actual_location||a.location, a.acq_date].filter(Boolean).join(' · ');
+          ab.append(hd);
+          if(wb){ const ww=document.createElement('div'); ww.style.marginTop='3px'; ww.appendChild(wb); ab.appendChild(ww); }
+          ab.appendChild(mt);
+          const others=wlist.filter(w=>w && w!==curTeacher);
+          ab.addEventListener('click',()=>attachReviewItemToAsset(item, a, 0, card, others));
+          sRes.appendChild(ab);
+        };
+        if(!rows.length && !rel.length){
+          const empty=document.createElement('div');
+          empty.className='muted'; empty.style.padding='8px 10px';
+          empty.textContent='일치하는 물품이 없습니다.';
+          sRes.appendChild(empty);
+        }else{
+          for(const a of rows) addRow(a, '');
+          for(const ri of rel.slice(0,3)) addRow(ri.asset, ri.reason||'유의어');
+        }
+        sRes.classList.remove('hidden');
+      }catch(e){ if(e.name!=='AbortError') toast('검색 오류: '+e.message); }
+    }, 220);
+  };
+  sInp.addEventListener('input', runInlineSearch);
+  if(chkLoc) chkLoc.addEventListener('change', runInlineSearch);
+  card.append(sLbl, sInp);
+  if(locRow) card.appendChild(locRow);
+  card.appendChild(sRes);
+  return card;
+}
+
+function itemMatchesReviewFilter(it){
+  if(batchReviewFilter==='sticker') return it.isSticker;
+  if(batchReviewFilter==='nonsticker') return !it.isSticker;
+  return true;
+}
+
+function appendReviewCardIfVisible(item){
+  if(!itemMatchesReviewFilter(item)) return;
+  const box=$('#reviewQueueList');
+  // 빈 안내 문구가 있으면 제거
+  const emptyP=box.querySelector('.empty-note');
+  if(emptyP) emptyP.remove();
+  box.appendChild(buildReviewCard(item, getRecentAssets()));
+}
+
+function renderReviewQueue(){
+  const box=$('#reviewQueueList');
+  box.textContent='';
+  const items=batchReviewQueue.filter(itemMatchesReviewFilter);
+  if(!items.length){
+    const p=document.createElement('p');
+    p.className='muted empty-note';
+    p.textContent=batchReviewQueue.length ? '선택한 분류에 해당하는 대기 사진이 없습니다.' : '수동 검수 대기 사진이 없습니다.';
+    box.appendChild(p);
+    return;
+  }
+  const recentAssets=getRecentAssets();
+  for(const item of items){
+    box.appendChild(buildReviewCard(item, recentAssets));
+  }
+}
+
+/* =====================================================================
+ * 기능1: 스티커 1장 인식·업로드
+ * ===================================================================== */
+$('#btnSticker').addEventListener('click',()=>{
+  show('stickerView');
+  $('#ocrResult').textContent='';
+  $('#ocrProgress').textContent='';
+  $('#stickerPreviewWrap').classList.add('hidden');
+});
+
+function setStickerInputsDisabled(disabled){
+  $('#lblUploadSticker').classList.toggle('btn-disabled', disabled);
+  $('#lblShotSticker').classList.toggle('btn-disabled', disabled);
+  $('#inpStickerFile').disabled=disabled;
+  $('#inpStickerCam').disabled=disabled;
+}
+
+async function handleSingleStickerFile(rawFile){
+  if(!rawFile) return;
+  ocrPick=null; ocrLastText=''; ocrWholeFile=null; ocrDamageFile=null;
+  ocrStatus='불용대상'; ocrActualLoc=''; ocrRemark=''; ocrStickerSavedFor=null;
+  ocrSuggestedRole='스티커근접';
+  setStickerInputsDisabled(true);
+  cleanupStickerPreview();
+  const prevBlob=await resizeImageToBlob(rawFile, 240, 0.78);
+  stickerPreviewUrl=URL.createObjectURL(prevBlob);
+  $('#stickerPreviewImg').src=stickerPreviewUrl;
+  $('#stickerAiBadge').textContent='내장 AI 판독 중…';
+  $('#stickerPreviewWrap').classList.remove('hidden');
+  $('#ocrProgress').textContent='고해상도 스티커 영역(ROI) 분석 및 서버 판독 중입니다…';
+  try{
+    const f=await prepareOcrUploadFile(rawFile);
+    ocrImageFile=f;
+    const fd=new FormData();
+    fd.append('image',f, rawFile.name||'sticker.jpg');
+    if($('#homeLoc').value) fd.append('loc',$('#homeLoc').value);
+    const r=await api('/api/ocr',{method:'POST',body:fd});
+    ocrLastText=r.text||'';
+    ocrSuggestedRole=r.suggested_role||'스티커근접';
+    const aiLabel=r.is_sticker
+      ? ('🏷️ 스티커 감지 ('+ocrSuggestedRole+(r.used_roi_crop?' · ROI 확대':'')+')')
+      : '🖼️ 스티커 미감지 (비-스티커) — 후보 또는 검색 모드 이용';
+    $('#stickerAiBadge').textContent=aiLabel+(r.reason?(' — '+r.reason):'');
+    $('#ocrProgress').textContent=r.text?('판독 결과: '+r.text):'판독 텍스트 없음 — 아래 후보 또는 검색 모드를 이용하세요.';
+    renderCandidates(r.candidates||[]);
+    if(!(r.candidates||[]).length) toast('후보가 없습니다. 사진을 다시 올리거나 검색 모드를 이용하세요.');
+  }catch(err){
+    $('#ocrProgress').textContent='오류: '+err.message;
+    toast('판독 오류: '+err.message);
+  }finally{
+    setStickerInputsDisabled(false);
+  }
+}
+$('#inpStickerFile').addEventListener('change',e=>{ handleSingleStickerFile(e.target.files&&e.target.files[0]); e.target.value=''; });
+$('#inpStickerCam').addEventListener('change',e=>{ handleSingleStickerFile(e.target.files&&e.target.files[0]); e.target.value=''; });
+
+function defaultStatusForCandidate(a, dc){
+  // 이미 다른 교사나 기존 작업으로 상태가 지정된 물품은 기존 상태를 보존한다
+  if(a && a.status && a.status!=='미확인') return a.status;
+  return (dc && dc.status==='not_yet') ? '운용중' : '불용대상';
+}
+
+function renderCandidates(cands){
+  const box=$('#ocrResult'); box.textContent='';
+  if(cands.length){
+    const h=document.createElement('h3');
+    h.textContent='매칭 후보 '+cands.length+'건 (선택 후 아래에서 확정)';
+    box.appendChild(h);
+  }
+  cands.forEach((c,i)=>{
+    const a=c.asset;
+    const dc=c.disposal_check;
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='cand';
+    btn.setAttribute('aria-pressed', i===0 ? 'true' : 'false');
+    const sc=document.createElement('span');
+    sc.className='score';
+    sc.textContent=Math.round(c.score*100)+'%';
+    const head=document.createElement('div');
+    head.className='item-head';
+    const title=document.createElement('span');
+    title.className='n';
+    title.textContent=(a.item_name||'(품명 없음)');
+    head.append(title, makeEligPill(dc));
+    const wb=makeWorkerBadge(c.workers, a, c.photo_count);
+    const meta=document.createElement('div');
+    meta.className='muted';
+    meta.style.marginTop='4px';
+    meta.textContent='['+(a.status||'미확인')+'] '+(c.photo_count?('사진 '+c.photo_count+'장 · '):'')+[a.asset_manage_no, a.acq_date||'-', a.actual_location||a.location||'-', a.spec||''].filter(Boolean).join(' · ');
+    btn.append(sc, head);
+    if(wb){ const ww=document.createElement('div'); ww.style.marginTop='3px'; ww.appendChild(wb); btn.appendChild(ww); }
+    btn.appendChild(meta);
+    btn.addEventListener('click',()=>{
+      box.querySelectorAll('.cand').forEach(x=>x.setAttribute('aria-pressed','false'));
+      btn.setAttribute('aria-pressed','true');
+      ocrPick=c;
+      ocrStatus=defaultStatusForCandidate(a, dc);
+      ocrActualLoc=a.actual_location||'';
+      ocrRemark=a.remark||'';
+      renderConfirm(c);
+    });
+    box.appendChild(btn);
+    if(i===0){
+      ocrPick=c;
+      ocrStatus=defaultStatusForCandidate(a, dc);
+      ocrActualLoc=a.actual_location||'';
+      ocrRemark=a.remark||'';
+    }
+  });
+  if(ocrPick) renderConfirm(ocrPick);
+}
+
+function renderConfirm(cand){
+  const a=cand.asset, dc=cand.disposal_check;
+  const others=cand.other_workers||[];
+  let box=$('#ocrConfirm');
+  if(!box){
+    box=document.createElement('div');
+    box.id='ocrConfirm';
+    box.className='card';
+    $('#ocrResult').appendChild(box);
+  }
+  box.textContent='';
+  const h=document.createElement('h3');
+  h.textContent='선택 물품 확정: '+(a.item_name||a.asset_manage_no);
+  const banner=document.createElement('div');
+  banner.className='elig-banner '+eligClass(dc);
+  banner.textContent=eligIcon(dc)+(dc ? dc.detail_text : '보유기간(내용연수) 정보 없음');
+
+  box.append(h, banner);
+  if(others.length || cand.has_unattributed_work){
+    const wb=document.createElement('div');
+    wb.className='warn-banner';
+    wb.textContent=others.length
+      ? ('⚠️ 다른 교사('+others.join(', ')+')가 이미 작업한 물품입니다. (상태: '+a.status+(cand.photo_count?(', 사진 '+cand.photo_count+'장'):'')+') — 중복 작업 여부를 확인하세요.')
+      : ('⚠️ 기존 실사 작업 이력이 있는 물품입니다. (상태: '+a.status+(cand.photo_count?(', 사진 '+cand.photo_count+'장'):'')+')');
+    box.appendChild(wb);
+  }
+
+  const lblSt=document.createElement('label');
+  lblSt.id='lblOcrSt'; lblSt.textContent='실사 상태';
+  const seg=document.createElement('div');
+  seg.className='seg'; seg.id='ocrStatus'; seg.setAttribute('role','radiogroup'); seg.setAttribute('aria-labelledby','lblOcrSt');
+  for(const [val, cls] of [['불용대상','bad'],['운용중',''],['위치변경','']]){
+    const b=document.createElement('button');
+    b.type='button'; b.setAttribute('role','radio');
+    b.setAttribute('aria-checked', val===ocrStatus ? 'true' : 'false');
+    if(cls) b.className=cls;
+    b.textContent=val;
+    b.addEventListener('click',()=>{
+      seg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked','false'));
+      b.setAttribute('aria-checked','true');
+      ocrStatus=val;
+      if(val==='위치변경' && !inpActual.value && $('#homeLoc').value){
+        inpActual.value=$('#homeLoc').value;
+        ocrActualLoc=inpActual.value;
+      }
+    });
+    seg.appendChild(b);
+  }
+
+  const lblActual=document.createElement('label');
+  lblActual.setAttribute('for','ocrActual'); lblActual.textContent='실제 확인 장소 (선택)';
+  const inpActual=document.createElement('input');
+  inpActual.type='text'; inpActual.id='ocrActual';
+  inpActual.placeholder='예: 312 전공2-1 (위치변경 시 입력)';
+  inpActual.value=ocrActualLoc || '';
+  inpActual.addEventListener('input',()=>{ ocrActualLoc=inpActual.value; });
+
+  const lblRem=document.createElement('label');
+  lblRem.setAttribute('for','ocrRemark'); lblRem.textContent='불용 사유 및 특이사항 (선택)';
+  const chips=document.createElement('div');
+  chips.className='chips';
+  for(const preset of ['노후화','고장/파손','내용연수 경과','수리불가']){
+    const cb=document.createElement('button');
+    cb.type='button'; cb.className='chip'; cb.textContent=preset;
+    cb.addEventListener('click',()=>{
+      const cur=inpRem.value.trim();
+      inpRem.value=cur ? (cur.includes(preset)?cur:(cur+', '+preset)) : preset;
+      ocrRemark=inpRem.value;
+    });
+    chips.appendChild(cb);
+  }
+  const inpRem=document.createElement('input');
+  inpRem.type='text'; inpRem.id='ocrRemark';
+  inpRem.placeholder='파손 상태, 노후화 등 불용결정조서 사유';
+  inpRem.value=ocrRemark || '';
+  inpRem.addEventListener('input',()=>{ ocrRemark=inpRem.value; });
+
+  const lblW=document.createElement('label');
+  lblW.textContent='추가 사진 업로드 (선택: 물품 전체 / 파손 증빙)';
+  const rowW=document.createElement('div');
+  rowW.className='row';
+  const lblWBtn=document.createElement('label');
+  lblWBtn.setAttribute('for','inpOcrWhole'); lblWBtn.className='btn-ghost'; lblWBtn.setAttribute('role','button'); lblWBtn.tabIndex=0;
+  lblWBtn.textContent='📁 물품 전체 사진';
+  const lblDBtn=document.createElement('label');
+  lblDBtn.setAttribute('for','inpOcrDamage'); lblDBtn.className='btn-ghost'; lblDBtn.setAttribute('role','button'); lblDBtn.tabIndex=0;
+  lblDBtn.textContent='📁 파손 증빙 사진';
+  const inpWCam=document.createElement('input');
+  inpWCam.type='file'; inpWCam.id='inpOcrWhole'; inpWCam.accept='image/*'; inpWCam.className='sr-only'; inpWCam.tabIndex=-1; inpWCam.setAttribute('aria-hidden','true');
+  const inpDCam=document.createElement('input');
+  inpDCam.type='file'; inpDCam.id='inpOcrDamage'; inpDCam.accept='image/*'; inpDCam.className='sr-only'; inpDCam.tabIndex=-1; inpDCam.setAttribute('aria-hidden','true');
+  const photoNote=document.createElement('div');
+  photoNote.className='muted'; photoNote.setAttribute('aria-live','polite'); photoNote.style.marginTop='4px';
+  const updateNote=()=>{
+    const parts=[];
+    if(ocrWholeFile) parts.push('전체: '+ocrWholeFile.name);
+    if(ocrDamageFile) parts.push('파손: '+ocrDamageFile.name);
+    photoNote.textContent=parts.join(' · ');
+  };
+  updateNote();
+  inpWCam.addEventListener('change',e=>{
+    const f=e.target.files&&e.target.files[0];
+    if(f){ ocrWholeFile=f; updateNote(); }
+    e.target.value='';
+  });
+  inpDCam.addEventListener('change',e=>{
+    const f=e.target.files&&e.target.files[0];
+    if(f){ ocrDamageFile=f; updateNote(); }
+    e.target.value='';
+  });
+  rowW.append(lblWBtn, lblDBtn, inpWCam, inpDCam);
+
+  const sp=document.createElement('div'); sp.style.height='12px';
+  const actRow=document.createElement('div'); actRow.className='row';
+  const btnSave=document.createElement('button');
+  btnSave.type='button'; btnSave.className='act'; btnSave.textContent='사진·상태 저장 확정';
+  const btnOpenDetail=document.createElement('button');
+  btnOpenDetail.type='button'; btnOpenDetail.className='ghost small'; btnOpenDetail.textContent='상세 보기';
+  btnOpenDetail.addEventListener('click',()=>openDetail(a.asset_manage_no, true, 'stickerView'));
+
+  btnSave.addEventListener('click',async()=>{
+    if(others.length || cand.has_unattributed_work){
+      const who=others.length ? (others.join(', ')+' 선생님') : '이전 작업자';
+      if(!confirm('⚠️ '+who+'이(가) 이미 작업한 물품입니다. 이어서 사진과 상태를 저장할까요?')) return;
+    }
+    btnSave.disabled=true;
+    try{
+      if(ocrStickerSavedFor!==a.asset_manage_no){
+        await savePhoto(a.asset_manage_no, ocrImageFile, ocrSuggestedRole||'스티커근접', ocrStatus, ocrLastText, inpActual.value.trim(), inpRem.value.trim(), isoFromLastModified(ocrImageFile));
+        ocrStickerSavedFor=a.asset_manage_no;
+      }
+      if(ocrWholeFile){
+        const cTs=isoFromLastModified(ocrWholeFile);
+        const wf=await prepareUploadFile(ocrWholeFile);
+        await savePhoto(a.asset_manage_no, wf, '물품전체', null, '', undefined, undefined, cTs);
+        ocrWholeFile=null;
+      }
+      if(ocrDamageFile){
+        const cTs=isoFromLastModified(ocrDamageFile);
+        const df=await prepareUploadFile(ocrDamageFile);
+        await savePhoto(a.asset_manage_no, df, '파손증빙', null, '', undefined, undefined, cTs);
+        ocrDamageFile=null;
+      }
+      const nm=a.item_name||a.asset_manage_no;
+      toast('저장되었습니다: '+nm);
+      cleanupStickerPreview();
+      $('#stickerPreviewWrap').classList.add('hidden');
+      $('#ocrResult').textContent='';
+      $('#ocrProgress').textContent='저장 완료: '+nm+' ('+ocrStatus+')';
+      ocrStickerSavedFor=null;
+      refreshHead(false);
+    }catch(err){
+      toast('저장 실패: '+err.message);
+    }finally{
+      btnSave.disabled=false;
+    }
+  });
+  actRow.append(btnSave, btnOpenDetail);
+  box.append(lblSt, seg, lblActual, inpActual, lblRem, chips, inpRem, lblW, rowW, photoNote, sp, actRow);
+}
+
+async function savePhoto(no,file,role,status,ocrText,actualLoc,remark,capturedAt){
+  const fd=new FormData();
+  fd.append('image',file);
+  fd.append('role',role);
+  if(status) fd.append('status',status);
+  if(ocrText) fd.append('ocr_text',ocrText);
+  if(actualLoc!==undefined && actualLoc!=='') fd.append('actual_location',actualLoc);
+  if(remark!==undefined && remark!=='') fd.append('remark',remark);
+  if(capturedAt) fd.append('captured_at',capturedAt);
+  return api('/api/assets/'+encodeURIComponent(no)+'/photos',{method:'POST',body:fd});
+}
+
+/* =====================================================================
+ * 기능2: 검색/첨부 + 교사별 필터 + 의미유사 검색
+ * ===================================================================== */
+$('#btnSearchMode').addEventListener('click',()=>{ show('searchView'); refreshList(); });
+let debounce=null, suggestTimer=null;
+function closeSuggest(){
+  $('#suggestBox').classList.add('hidden');
+  $('#q').setAttribute('aria-expanded','false');
+  $('#q').removeAttribute('aria-activedescendant');
+  suggestIdx=-1;
+}
+$('#q').addEventListener('input',()=>{
+  clearTimeout(debounce); debounce=setTimeout(refreshList,220);
+  clearTimeout(suggestTimer); suggestTimer=setTimeout(loadSuggest,150);
+});
+$('#q').addEventListener('keydown',e=>{
+  const opts=[...$('#suggestBox').querySelectorAll('.sg')];
+  if(e.key==='Escape'){ closeSuggest(); return; }
+  if(!opts.length || $('#suggestBox').classList.contains('hidden')) return;
+  if(e.key==='ArrowDown'){
+    e.preventDefault();
+    suggestIdx=(suggestIdx+1)%opts.length;
+    updateSuggestFocus(opts);
+  }else if(e.key==='ArrowUp'){
+    e.preventDefault();
+    suggestIdx=(suggestIdx-1+opts.length)%opts.length;
+    updateSuggestFocus(opts);
+  }else if(e.key==='Enter' && suggestIdx>=0){
+    e.preventDefault();
+    opts[suggestIdx].click();
+  }
+});
+function updateSuggestFocus(opts){
+  opts.forEach((o,i)=>{
+    const on=i===suggestIdx;
+    o.classList.toggle('active',on);
+    o.setAttribute('aria-selected', on?'true':'false');
+  });
+  if(suggestIdx>=0 && opts[suggestIdx]){
+    $('#q').setAttribute('aria-activedescendant', opts[suggestIdx].id);
+  }
+}
+
+async function loadSuggest(){
+  const q=$('#q').value.trim(), box=$('#suggestBox');
+  if(q.length<1){ closeSuggest(); return; }
+  if(suggestAbort) suggestAbort.abort();
+  suggestAbort=new AbortController();
+  const seq=++suggestSeq;
+  let r; try{ r=await api('/api/suggest?q='+encodeURIComponent(q)+'&limit=8',{signal:suggestAbort.signal}); }catch(e){ if(e.name!=='AbortError') closeSuggest(); return; }
+  if(seq!==suggestSeq) return;
+  const items=r.suggestions||[];
+  if(!items.length){ closeSuggest(); return; }
+  box.textContent=''; box.classList.remove('hidden');
+  $('#q').setAttribute('aria-expanded','true');
+  suggestIdx=-1;
+  const hd=document.createElement('div'); hd.className='hd'; hd.textContent='연관·의미유사 품명 (선택하면 바로 검색)'; box.appendChild(hd);
+  items.forEach((s,i)=>{
+    const b=document.createElement('button');
+    b.type='button'; b.className='sg'; b.id='sg-opt-'+i;
+    b.setAttribute('role','option'); b.setAttribute('aria-selected','false');
+    const n=document.createElement('div'); n.className='n';
+    n.textContent=s.item_name+' ';
+    if(s.reason && s.reason!=='일치'){
+      const tag=document.createElement('span');
+      tag.className='badge st-sem';
+      tag.textContent=s.reason;
+      n.appendChild(tag);
+    }
+    const m=document.createElement('span'); m.className='m';
+    m.textContent=s.count+'건 · '+(s.locations||[]).join(', ')+(s.spec?' · '+s.spec:'');
+    b.append(n, m);
+    b.addEventListener('click',()=>{
+      $('#q').value=s.item_name;
+      closeSuggest();
+      refreshList();
+    });
+    box.appendChild(b);
+  });
+}
+
+$('#fLoc').addEventListener('change',e=>{ $('#homeLoc').value=e.target.value; refreshList(); });
+$('#fStatus').addEventListener('change',refreshList);
+$('#fElig').addEventListener('change',refreshList);
+$('#fWorker').addEventListener('change',()=>{
+  const w=$('#fWorker').value;
+  // 특정 교사(내 작업 포함)를 선택했는데 상태가 '미확인만'이면 전체 상태로 자동 전환
+  if(w && w!=='__unworked__' && $('#fStatus').value==='미확인'){
+    $('#fStatus').value='';
+  }
+  refreshList();
+});
+$('#homeLoc').addEventListener('change',e=>{ $('#fLoc').value=e.target.value; });
+$('#btnMore').addEventListener('click',()=>loadMore());
+function refreshList(){
+  offset=0;
+  $('#list').textContent='';
+  $('#relatedList').textContent='';
+  $('#relatedSection').classList.add('hidden');
+  loadMore();
+}
+
+function makeAssetButton(a, photoCount, extraBadge, dc, workers){
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.className='item-btn';
+  const head=document.createElement('div');
+  head.className='item-head';
+  const nm=document.createElement('span');
+  nm.className='n';
+  nm.textContent=a.item_name||'(품명 없음)';
+  head.append(nm, makeEligPill(dc));
+  const subRow=document.createElement('div');
+  subRow.style.marginTop='4px';
+  const st=document.createElement('span');
+  st.className=statusBadgeClass(a.status);
+  st.textContent=a.status;
+  subRow.appendChild(st);
+  if(photoCount){
+    subRow.appendChild(document.createTextNode(' '));
+    const pb=document.createElement('span');
+    pb.className='badge';
+    pb.textContent='사진 '+photoCount+'장';
+    subRow.appendChild(pb);
+  }
+  const wb=makeWorkerBadge(workers, a, photoCount);
+  if(wb){
+    subRow.appendChild(document.createTextNode(' '));
+    subRow.appendChild(wb);
+  }
+  if(extraBadge){
+    subRow.appendChild(document.createTextNode(' '));
+    const sb=document.createElement('span');
+    sb.className='badge st-sem';
+    sb.textContent=extraBadge;
+    subRow.appendChild(sb);
+  }
+  const meta=document.createElement('span');
+  meta.className='m';
+  meta.textContent=[a.asset_class_no, a.actual_location||a.location, a.dept_name, a.acq_date, a.life_years?('내용연수 '+a.life_years+'년'):''].filter(Boolean).join(' · ');
+  btn.append(head, subRow, meta);
+  btn.addEventListener('click',()=>openDetail(a.asset_manage_no, true, 'searchView'));
+  return btn;
+}
+
+async function loadMore(){
+  const q=$('#q').value.trim(), loc=$('#fLoc').value, st=$('#fStatus').value, elig=$('#fElig').value, worker=$('#fWorker').value;
+  if(listAbort) listAbort.abort();
+  listAbort=new AbortController();
+  const seq=++listSeq;
+  const reqOffset=offset;
+  const qs=new URLSearchParams({q,loc,status:st,elig,worker,limit:'40',offset:String(reqOffset)});
+  let r; try{ r=await api('/api/assets?'+qs,{signal:listAbort.signal}); }catch(e){ if(e.name!=='AbortError') toast(e.message); return; }
+  if(seq!==listSeq) return;
+  const rel=r.related_rows||[];
+  const dcs=r.disposal_checks||{};
+  const wrks=r.asset_workers||{};
+  const relNote=rel.length?(' · 의미유사 '+rel.length+'건 추가'):'';
+  $('#qInfo').textContent=r.total.toLocaleString()+'건 조회'+relNote;
+  const list=$('#list');
+  if(reqOffset===0 && !r.rows.length){
+    const p=document.createElement('p');
+    p.className='muted';
+    p.textContent='조건에 맞는 물품이 없습니다.';
+    list.appendChild(p);
+  }
+  for(const a of r.rows){
+    const pc=(r.photo_counts&&r.photo_counts[a.asset_manage_no])||0;
+    list.appendChild(makeAssetButton(a, pc, null, dcs[a.asset_manage_no], wrks[a.asset_manage_no]));
+  }
+  if(reqOffset===0 && rel.length){
+    const rl=$('#relatedList');
+    rl.textContent='';
+    $('#relatedHeading').textContent='함께 찾은 의미 유사 물품 '+rel.length+'건 ('+(r.semantic_mode||'유의어')+')';
+    for(const item of rel){
+      const pc=(r.photo_counts&&r.photo_counts[item.asset.asset_manage_no])||0;
+      rl.appendChild(makeAssetButton(item.asset, pc, item.reason+' '+Math.round(item.score*100)+'%', dcs[item.asset.asset_manage_no], wrks[item.asset.asset_manage_no]));
+    }
+    $('#relatedSection').classList.remove('hidden');
+  }
+  offset=reqOffset+r.rows.length;
+  $('#btnMore').classList.toggle('hidden', !(r.total>offset));
+}
+
+function renderDetailPhotos(photos){
+  const th=$('#dThumbs'); th.textContent='';
+  if(!photos.length){
+    const p=document.createElement('p');
+    p.className='muted';
+    p.textContent='첨부된 사진이 없습니다. 위 [사진 파일 업로드] 버튼으로 바로 추가할 수 있습니다.';
+    th.appendChild(p);
+    return;
+  }
+  photos.forEach((p,idx)=>{
+    const wrap=document.createElement('div'); wrap.className='thumb-wrap';
+    const btn=document.createElement('button'); btn.type='button'; btn.className='thumb-btn';
+    const ownerLabel=p.uploaded_by ? (' · '+p.uploaded_by) : '';
+    btn.setAttribute('aria-label', p.photo_role+ownerLabel+' 사진 '+(idx+1)+' 크게 보기 및 삭제');
+    const img=document.createElement('img'); img.className='thumb';
+    img.alt=p.photo_role+' 사진';
+    img.src=photoUrl(p.photo_id, true);
+    const cap=document.createElement('div'); cap.className='thumb-cap';
+    cap.textContent=p.photo_role+(p.uploaded_by?(' ('+p.uploaded_by+')'):'');
+    btn.append(img, cap);
+    btn.addEventListener('click',()=>openPhotoModal(p, btn, false));
+    wrap.appendChild(btn);
+    th.appendChild(wrap);
+  });
+}
+
+async function refreshDetailPhotos(){
+  if(!curNo) return;
+  try{
+    const r=await api('/api/assets/'+encodeURIComponent(curNo));
+    curDetailUpdatedAt=r.asset.updated_at||'';
+    curDetailOtherWorkers=r.other_workers||[];
+    curDetailHasUnattributed=!!r.has_unattributed_work;
+    renderDetailWorkerBanners(r);
+    renderDetailPhotos(r.photos||[]);
+  }catch(e){ toast(e.message); }
+}
+
+function renderDetailWorkerBanners(r){
+  const a=r.asset;
+  const photos=r.photos||[];
+  const others=r.other_workers||[];
+  const workers=r.workers||[];
+  const ob=$('#dOtherBanner');
+  const mb=$('#dMyBanner');
+  if(others.length){
+    ob.textContent='⚠️ 다른 교사가 이미 작업한 물품입니다: '+others.join(', ')+' 선생님 (현재 상태: '+a.status+(photos.length?(', 사진 '+photos.length+'장'):'')+(a.inspected_at?(', 최근 작업 '+a.inspected_at):'')+')';
+    ob.classList.remove('hidden');
+  }else if(r.has_unattributed_work){
+    ob.textContent='⚠️ 기존 실사 작업 이력이 있는 물품입니다. (현재 상태: '+a.status+(photos.length?(', 사진 '+photos.length+'장'):'')+')';
+    ob.classList.remove('hidden');
+  }else{
+    ob.classList.add('hidden');
+  }
+  if(curTeacher && workers.includes(curTeacher)){
+    mb.textContent='👤 '+curTeacher+' 선생님이 작업한 이력이 있는 물품입니다.'+(a.inspected_at?(' (최근 작업 '+a.inspected_at+')'):'');
+    mb.classList.remove('hidden');
+  }else{
+    mb.classList.add('hidden');
+  }
+}
+
+async function openDetail(no, focusHeading, returnView){
+  curNo=no;
+  prevViewBeforeDetail=returnView || curView || 'searchView';
+  let r; try{ r=await api('/api/assets/'+encodeURIComponent(no)); }catch(e){ toast(e.message); return; }
+  const a=r.asset;
+  const dc=r.disposal_check;
+  curDetailUpdatedAt=a.updated_at||'';
+  curDetailOtherWorkers=r.other_workers||[];
+  curDetailHasUnattributed=!!r.has_unattributed_work;
+  $('#dTitle').textContent=a.item_name||'(품명 없음)';
+  const banner=$('#dEligBanner');
+  banner.className='elig-banner '+eligClass(dc);
+  banner.textContent=eligIcon(dc)+(dc ? dc.detail_text : '보유기간(내용연수) 정보 없음');
+  renderDetailWorkerBanners(r);
+  $('#dSub').textContent=a.spec||'';
+  $('#dInfo').textContent='';
+  const workers=r.workers||[];
+  const rows=[
+    ['불용 가능 판정', dc ? dc.detail_text : '-'],
+    ['작업 교사', workers.length ? workers.join(', ') : '없음 (미작업)'],
+    ['내용연수', a.life_years ? (a.life_years+'년'+(dc&&dc.expiry_date?(' (만료일 '+dc.expiry_date+')'):'')) : '미지정'],
+    ['취득일자',a.acq_date],
+    ['관리번호',a.asset_manage_no],
+    ['목록번호',a.asset_class_no],
+    ['취득금액',(a.acq_price||0).toLocaleString()+'원'],
+    ['보관장소(대장)',a.location],
+    ['운용부서',a.dept_name]
+  ];
+  for(const [k,v] of rows){
+    const div=document.createElement('div');
+    div.textContent=k+': '+(v||'-');
+    $('#dInfo').appendChild(div);
+  }
+  $('#dActual').value=a.actual_location||'';
+  $('#dRemark').value=a.remark||'';
+  document.querySelectorAll('#statusSeg button').forEach(b=>{
+    b.setAttribute('aria-checked', b.dataset.st===a.status ? 'true' : 'false');
+  });
+  renderDetailPhotos(r.photos||[]);
+  show('detailView', focusHeading!==false);
+}
+
+function setModalBgInert(on){
+  ['appHeader','mainContent'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    if(on){ el.setAttribute('aria-hidden','true'); el.inert=true; }
+    else { el.removeAttribute('aria-hidden'); el.inert=false; }
+  });
+}
+
+function openPhotoModal(p, triggerEl, fromBatch){
+  modalPhotoId=p.photo_id;
+  modalPhotoOwner=p.uploaded_by||'';
+  modalReturnFocus=triggerEl;
+  modalTempUrl=null;
+  $('#photoModalTitle').textContent=p.photo_role+' 사진 (#'+p.photo_id+')';
+  $('#photoModalImg').src=photoUrl(p.photo_id, false);
+  $('#photoModalImg').alt=p.photo_role+' 원본 사진';
+  const dim=(p.width&&p.height)?(p.width+'×'+p.height):'';
+  const owner=p.uploaded_by ? ('업로드: '+p.uploaded_by+' 선생님') : '';
+  $('#photoModalMeta').textContent=[owner, dim, p.match_method, p.captured_at].filter(Boolean).join(' · ');
+  $('#btnDeletePhoto').classList.remove('hidden');
+  $('#btnDeletePhoto').dataset.fromBatch=fromBatch?'1':'';
+  setModalBgInert(true);
+  $('#photoModalBg').classList.remove('hidden');
+  $('#photoModalTitle').focus();
+}
+function openPreviewModal(imgUrl, title, metaText, triggerEl, revokeOnClose){
+  modalPhotoId=null;
+  modalPhotoOwner='';
+  modalReturnFocus=triggerEl;
+  modalTempUrl=revokeOnClose ? imgUrl : null;
+  $('#photoModalTitle').textContent=title||'사진 미리보기';
+  $('#photoModalImg').src=imgUrl;
+  $('#photoModalImg').alt=title||'사진 미리보기';
+  $('#photoModalMeta').textContent=metaText||'';
+  $('#btnDeletePhoto').classList.add('hidden');
+  setModalBgInert(true);
+  $('#photoModalBg').classList.remove('hidden');
+  $('#photoModalTitle').focus();
+}
+function closePhotoModal(skipRestoreFocus){
+  $('#photoModalBg').classList.add('hidden');
+  $('#photoModalImg').src='';
+  setModalBgInert(false);
+  if(modalTempUrl){
+    try{ URL.revokeObjectURL(modalTempUrl); }catch(_){}
+    modalTempUrl=null;
+  }
+  modalPhotoId=null;
+  modalPhotoOwner='';
+  if(!skipRestoreFocus && modalReturnFocus && document.body.contains(modalReturnFocus)){
+    modalReturnFocus.focus();
+  }
+}
+$('#btnCloseModal').addEventListener('click', ()=>closePhotoModal(false));
+$('#photoModalBg').addEventListener('click',e=>{ if(e.target===$('#photoModalBg')) closePhotoModal(false); });
+document.addEventListener('keydown',e=>{
+  if($('#photoModalBg').classList.contains('hidden')) return;
+  if(e.key==='Escape'){ closePhotoModal(false); return; }
+  if(e.key==='Tab'){
+    const focusables=[...$('#photoModalBox').querySelectorAll('button:not(.hidden):not(:disabled)')];
+    if(!focusables.length) return;
+    const first=focusables[0], last=focusables[focusables.length-1];
+    if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
+  }
+});
+$('#btnDeletePhoto').addEventListener('click',async()=>{
+  if(!modalPhotoId) return;
+  const warnMsg=(modalPhotoOwner && modalPhotoOwner!==curTeacher)
+    ? ('⚠️ '+modalPhotoOwner+' 선생님이 업로드한 사진입니다.\n정말로 DB에서 삭제할까요?')
+    : '이 사진을 DB에서 삭제할까요?';
+  if(!confirm(warnMsg)) return;
+  const delId=modalPhotoId;
+  const fromBatch=$('#btnDeletePhoto').dataset.fromBatch==='1';
+  try{
+    await api('/api/photos/'+delId,{method:'DELETE'});
+    toast('사진을 삭제했습니다.');
+    closePhotoModal(true);
+    if(fromBatch){
+      batchCompleted=batchCompleted.filter(x=>x.photoId!==delId);
+      renderCompletedList();
+      updateBatchCounters();
+      $('#batchHeading').focus();
+    }else{
+      await refreshDetailPhotos();
+      $('#dTitle').focus();
+    }
+    refreshHead(false);
+  }catch(e){ toast('삭제 실패: '+e.message); }
+});
+
+$('#btnDetailBack').addEventListener('click',()=>{
+  const backTo=prevViewBeforeDetail || 'searchView';
+  show(backTo);
+  if(backTo==='searchView') refreshList();
+});
+
+document.querySelectorAll('#statusSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#statusSeg button').forEach(x=>x.setAttribute('aria-checked','false'));
+  b.setAttribute('aria-checked','true');
+}));
+document.querySelectorAll('#roleSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#roleSeg button').forEach(x=>x.setAttribute('aria-checked','false'));
+  b.setAttribute('aria-checked','true');
+  curRole=b.dataset.r;
+}));
+
+async function saveDetailWithConflictCheck(force){
+  const sel=document.querySelector('#statusSeg button[aria-checked="true"]');
+  if(!force && (curDetailOtherWorkers.length || curDetailHasUnattributed)){
+    const who=curDetailOtherWorkers.length ? (curDetailOtherWorkers.join(', ')+' 선생님') : '이전 작업자';
+    if(!confirm('⚠️ '+who+'이(가) 이미 작업한 물품입니다. 수정 내용을 DB에 반영할까요?')) return;
+  }
+  try{
+    const res=await api('/api/assets/'+encodeURIComponent(curNo),{
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        status: sel ? sel.dataset.st : undefined,
+        actual_location: $('#dActual').value,
+        remark: $('#dRemark').value,
+        expected_updated_at: curDetailUpdatedAt,
+        force: !!force
+      })
+    });
+    curDetailUpdatedAt=res.updated_at||curDetailUpdatedAt;
+    toast('DB에 반영되었습니다.');
+    await refreshDetailPhotos();
+    refreshHead(false);
+  }catch(e){
+    if(e && e.status===409){
+      const who=(e.data && e.data.conflict_teacher) ? (e.data.conflict_teacher+' 선생님') : '다른 교사';
+      if(confirm('⚠️ 방금 '+who+'이(가) 이 물품을 먼저 수정했습니다.\n[확인]을 누르면 내 입력으로 덮어쓰고, [취소]를 누르면 최신 내용을 다시 불러옵니다.')){
+        await saveDetailWithConflictCheck(true);
+      }else{
+        await openDetail(curNo, false, prevViewBeforeDetail);
+      }
+      return;
+    }
+    toast('저장 실패: '+e.message);
+  }
+}
+
+$('#btnSaveDetail').addEventListener('click',()=>saveDetailWithConflictCheck(false));
+
+function setDetailInputsDisabled(disabled){
+  $('#lblGal').classList.toggle('btn-disabled', disabled);
+  $('#lblCam').classList.toggle('btn-disabled', disabled);
+  $('#inpGal').disabled=disabled;
+  $('#inpCam').disabled=disabled;
+}
+
+async function attachFiles(files){
+  if(!files||!files.length)return;
+  if(curDetailOtherWorkers.length || curDetailHasUnattributed){
+    const who=curDetailOtherWorkers.length ? (curDetailOtherWorkers.join(', ')+' 선생님') : '이전 작업자';
+    if(!confirm('⚠️ '+who+'이(가) 이미 작업한 물품입니다. 사진 '+files.length+'장을 추가로 업로드할까요?')) return;
+  }
+  const arr=[...files];
+  setDetailInputsDisabled(true);
+  let ok=0; const errs=[];
+  try{
+    for(let i=0;i<arr.length;i++){
+      toast('사진 업로드 중 ('+(i+1)+'/'+arr.length+')…');
+      try{
+        const cTs=isoFromLastModified(arr[i]);
+        const prepared=await prepareUploadFile(arr[i]);
+        await savePhoto(curNo,prepared,curRole,null,'',undefined,undefined,cTs);
+        ok++;
+      }catch(e){ errs.push(e.message); }
+    }
+    if(ok && !errs.length){
+      toast('사진 '+ok+'장을 저장했습니다. (입력 중인 상태/사유는 유지됩니다)');
+    }else if(ok && errs.length){
+      toast('사진 '+ok+'장 저장, '+errs.length+'장 실패: '+errs[0]);
+    }else{
+      toast('사진 저장 실패: '+(errs[0]||'알 수 없는 오류'));
+    }
+    if(ok){
+      await refreshDetailPhotos();
+      refreshHead(false);
+    }
+  }finally{
+    setDetailInputsDisabled(false);
+  }
+}
+$('#inpCam').addEventListener('change',e=>{ attachFiles(e.target.files); e.target.value=''; });
+$('#inpGal').addEventListener('change',e=>{ attachFiles(e.target.files); e.target.value=''; });
+</script>
+</body>
+</html>

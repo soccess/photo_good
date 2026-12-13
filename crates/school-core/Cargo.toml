@@ -1,0 +1,27 @@
+[package]
+name = "school-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "공통 코어: SQLite(school_assets.db)·엑셀 병합·이미지 처리·HWPX 생성·AI 매칭 파이프라인"
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+thiserror = "2"
+calamine = "0.28"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+zip = "2"
+kamadak-exif = "0.6"
+rqrr = "0.7"
+rust_xlsxwriter = "0.9"
+# PP-OCRv5 모바일 ONNX(det+한글 rec) 추론 — 기본 feature(download-binaries+simd)로 CPU ONNX Runtime 사용.
+# 모델 파일은 저장소에 넣지 않으며 scripts/download_models.ps1 로 models/ 에 받는다.
+oar-ocr = "0.11"
+# 의미 유사 검색용 초경량 CPU ONNX 임베딩 (oar-ocr이 이미 끌어오는 동일 ort·tokenizers 크레이트 재사용)
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std"] }
+tokenizers = { version = "0.23", default-features = false }
+# 사진 중복 검사용 콘텐츠 SHA-256 해시 및 내장 AI 모델 다운로드 무결성 검증
+sha2 = "0.10"

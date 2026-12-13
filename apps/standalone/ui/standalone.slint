@@ -1,0 +1,437 @@
+// 앱1: 대량 사진 AI 자동 매칭기 (단독 실행)
+// 1탭 DB관리 · 2탭 AI 일괄분석 · 3탭 검수/수동보정 · 4탭 통계/HWPX/엑셀
+// Windows UIA 스크린리더(NVDA·내레이터) 완전 접근성:
+// - StandardListView 기반 목록 (위/아래 화살표·Home/End 탐색 및 UIA ListItem 음성 출력)
+// - 읽기 전용 포커스 가능 TextEdit/LineEdit로 DB 요약·상세·통계를 Tab/화살표로 읽기 가능
+import { Button, ComboBox, LineEdit, TextEdit, CheckBox, ProgressIndicator, TabWidget, StandardListView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "물품 실사 — 대량 사진 AI 자동 매칭기";
+    width: 1140px;
+    height: 800px;
+
+    in-out property <bool> busy: false;
+    in-out property <string> db-path: "school_assets.db";
+    in-out property <string> xlsx-path: "";
+    in-out property <string> photo-folder: "";
+    in-out property <string> summary: "DB를 열면 현황이 표시됩니다.";
+    in-out property <[StandardListViewItem]> logs;
+    in-out property <string> engine-note: "";
+    in-out property <float> batch-progress: 0;
+    in-out property <string> batch-current: "";
+    in-out property <string> batch-counts: "";
+    in-out property <bool> batch-running: false;
+
+    // 1탭: DB 목록·검색·필터·편집
+    in-out property <string> asset-query: "";
+    in-out property <string> status-filter: "전체";
+    in-out property <string> elig-filter: "전체";
+    in-out property <string> page-info: "";
+    in-out property <bool> has-prev-page: false;
+    in-out property <bool> has-next-page: false;
+    in-out property <[StandardListViewItem]> assets;
+    in-out property <int> selected-asset-index: -1;
+    in-out property <string> selected-eligibility: "목록에서 물품을 선택하면 보유기간(내용연수) 기준 불용 가능 여부가 표시됩니다.";
+    in-out property <int> selected-elig-code: 0; // 0=미지정/없음, 1=불용가능, 2=불용불가
+    in-out property <string> selected-detail: "목록에서 물품을 선택하면 상세 정보가 표시됩니다.";
+    in-out property <string> edit-actual-loc: "";
+    in-out property <string> edit-remark: "";
+
+    // 3탭: 검수 큐 (StandardListView + 선택 항목 상세/사진 미리보기/후보 버튼)
+    in-out property <[StandardListViewItem]> review-items;
+    in-out property <int> selected-review: -1;
+    in-out property <string> review-detail: "검수 목록에서 항목을 선택하면 판독 내용과 추천 후보가 표시됩니다.";
+    in-out property <image> review-preview;
+    in-out property <bool> has-review-preview: false;
+    in-out property <string> rev-cand1: "";
+    in-out property <string> rev-cand2: "";
+    in-out property <string> rev-cand3: "";
+    in-out property <string> rev-cand4: "";
+    in-out property <string> rev-cand5: "";
+    in-out property <string> manual-query: "";
+    in-out property <[StandardListViewItem]> manual-results;
+    in-out property <int> selected-manual-index: -1;
+    in-out property <string> manual-selected-text: "수동 연결할 물품을 검색해 선택하세요.";
+
+    // 4탭: 불용결정조서 HWPX·엑셀 내보내기 (학교명·제목·사용용도 등 양식 전체 편집 가능)
+    in-out property <string> org-name: "";
+    in-out property <string> doc-title: "";
+    in-out property <string> survey-date: "";
+    in-out property <string> dept-name: "";
+    in-out property <string> usage-name: "";
+    in-out property <string> account-name: "";
+    in-out property <string> opinion-name: "";
+    in-out property <string> unit-name: "개";
+    in-out property <string> amount-unit: "(금액단위 : 원)";
+    in-out property <string> replace-from: "";
+    in-out property <string> filter-mode: "불용대상만";
+    in-out property <string> filter-loc: "";
+    in-out property <string> template-path: "";
+    in-out property <string> out-folder: "";
+    in-out property <bool> photo-only: true;
+    in-out property <string> location-stats: "장소별 통계 새로고침을 누르면 보관장소별 현황이 표시됩니다.";
+
+    callback browse-db;
+    callback open-db;
+    callback browse-xlsx;
+    callback sync-xlsx;
+    callback browse-folder;
+    callback start-batch;
+    callback pick-batch-files;
+    callback search-assets;
+    callback prev-page;
+    callback next-page;
+    callback select-asset(int);
+    callback set-status(string);
+    callback save-asset-fields;
+    callback attach-photo;
+    callback select-review(int);
+    callback pick-candidate(int);
+    callback hold-review;
+    callback manual-search;
+    callback manual-select(int);
+    callback manual-attach;
+    callback bulk-mark-disposal;
+    callback browse-template;
+    callback browse-out;
+    callback generate-hwpx;
+    callback export-xlsx;
+    callback refresh-stats;
+
+    VerticalBox {
+        padding: 10px;
+        spacing: 8px;
+
+        TabWidget {
+            vertical-stretch: 1;
+            Tab {
+                title: "1. 엑셀 대장 & DB 관리";
+                VerticalBox {
+                    padding: 8px; spacing: 6px;
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "DB 파일:"; vertical-alignment: center; width: 70px; }
+                        LineEdit { text <=> db-path; horizontal-stretch: 1; enabled: !busy && !batch-running; accessible-label: "SQLite DB 파일 경로"; accepted => open-db(); }
+                        Button { text: "찾아보기"; enabled: !busy && !batch-running; accessible-label: "DB 파일 찾아보기 (선택 즉시 열기)"; clicked => browse-db(); }
+                        Button { text: "DB 열기/생성"; enabled: !busy && !batch-running; accessible-label: "DB 열기 또는 새로 생성"; clicked => open-db(); }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "엑셀 대장:"; vertical-alignment: center; width: 70px; }
+                        LineEdit { text <=> xlsx-path; placeholder-text: "물품보유현황.xlsx"; horizontal-stretch: 1; enabled: !busy && !batch-running; accessible-label: "엑셀 물품대장 파일 경로"; }
+                        Button { text: "찾아보기"; enabled: !busy && !batch-running; accessible-label: "엑셀 파일 찾아보기"; clicked => browse-xlsx(); }
+                        Button { text: busy ? "처리 중…" : "엑셀 병합 동기화"; enabled: !busy && !batch-running; accessible-label: "엑셀 대장 DB 병합 동기화"; clicked => sync-xlsx(); }
+                    }
+                    LineEdit {
+                        text: summary;
+                        read-only: true;
+                        accessible-label: "DB 전체 현황 요약";
+                    }
+                    Rectangle {
+                        background: #f8fafc; border-color: #cbd5e1; border-width: 1px; border-radius: 6px;
+                        horizontal-stretch: 1; vertical-stretch: 1;
+                        VerticalBox {
+                            padding: 6px; spacing: 5px;
+                            HorizontalBox {
+                                spacing: 6px;
+                                ComboBox {
+                                    model: ["전체", "불용가능만", "불용불가만", "연수미지정"];
+                                    current-value <=> elig-filter;
+                                    width: 120px;
+                                    accessible-label: "보유기간 기준 불용 가능 여부 필터";
+                                    selected => search-assets();
+                                }
+                                ComboBox {
+                                    model: ["전체", "미확인", "운용중", "불용대상", "위치변경"];
+                                    current-value <=> status-filter;
+                                    width: 105px;
+                                    accessible-label: "실사 상태 필터";
+                                    selected => search-assets();
+                                }
+                                LineEdit {
+                                    text <=> asset-query;
+                                    placeholder-text: "품명·관리번호·초성·유의어 입력 후 Enter (예: 책상, ㅇㅊㄱ)";
+                                    horizontal-stretch: 1;
+                                    accessible-label: "물품 검색어 입력 (Enter로 검색)";
+                                    accepted => search-assets();
+                                }
+                                Button { text: "검색"; accessible-label: "물품 검색 실행"; clicked => search-assets(); }
+                                Button { text: "이전"; enabled: has-prev-page; accessible-label: "이전 페이지 물품 목록"; clicked => prev-page(); }
+                                Button { text: "다음"; enabled: has-next-page; accessible-label: "다음 페이지 물품 목록"; clicked => next-page(); }
+                            }
+                            LineEdit {
+                                text: page-info;
+                                read-only: true;
+                                accessible-label: "검색 결과 건수 및 페이지 안내";
+                            }
+                            StandardListView {
+                                horizontal-stretch: 1; vertical-stretch: 1;
+                                model: assets;
+                                current-item <=> selected-asset-index;
+                                accessible-label: "DB 물품 목록 — 품명과 불용가능 여부가 맨 앞에 표시됩니다 (위아래 화살표 키로 이동)";
+                                current-item-changed(idx) => { select-asset(idx); }
+                            }
+                            Rectangle {
+                                background: selected-elig-code == 1 ? #d1fae5 : (selected-elig-code == 2 ? #fee2e2 : #e2e8f0);
+                                border-color: selected-elig-code == 1 ? #059669 : (selected-elig-code == 2 ? #dc2626 : #94a3b8);
+                                border-width: 2px;
+                                border-radius: 6px;
+                                HorizontalBox {
+                                    padding: 4px; spacing: 6px;
+                                    Text {
+                                        text: "불용 판정:";
+                                        font-weight: 800;
+                                        color: selected-elig-code == 1 ? #065f46 : (selected-elig-code == 2 ? #991b1b : #334155);
+                                        vertical-alignment: center;
+                                    }
+                                    LineEdit {
+                                        text: selected-eligibility;
+                                        read-only: true;
+                                        horizontal-stretch: 1;
+                                        accessible-label: "선택 물품 보유기간 기준 불용 가능 여부 판정";
+                                    }
+                                }
+                            }
+                            LineEdit {
+                                text: selected-detail;
+                                read-only: true;
+                                accessible-label: "선택된 물품 상세 정보";
+                            }
+                            HorizontalBox {
+                                spacing: 6px;
+                                Text { text: "실제장소:"; vertical-alignment: center; }
+                                LineEdit {
+                                    text <=> edit-actual-loc;
+                                    placeholder-text: "확인된 보관장소";
+                                    width: 180px;
+                                    accessible-label: "선택 물품 실제 확인 장소";
+                                }
+                                Text { text: "불용사유:"; vertical-alignment: center; }
+                                LineEdit {
+                                    text <=> edit-remark;
+                                    placeholder-text: "노후화, 고장/파손 등 불용결정조서 사유";
+                                    horizontal-stretch: 1;
+                                    accessible-label: "선택 물품 불용사유 및 비고";
+                                    accepted => save-asset-fields();
+                                }
+                                Button { text: "장소·사유 저장"; enabled: selected-asset-index >= 0; accessible-label: "실제장소와 불용사유 DB에 저장"; clicked => save-asset-fields(); }
+                            }
+                            HorizontalBox {
+                                spacing: 6px;
+                                Text { text: "상태 변경:"; vertical-alignment: center; }
+                                Button { text: "불용대상"; enabled: selected-asset-index >= 0; accessible-label: "선택 물품 상태를 불용대상으로 변경"; clicked => set-status("불용대상"); }
+                                Button { text: "운용중"; enabled: selected-asset-index >= 0; accessible-label: "선택 물품 상태를 운용중으로 변경"; clicked => set-status("운용중"); }
+                                Button { text: "위치변경"; enabled: selected-asset-index >= 0; accessible-label: "선택 물품 상태를 위치변경으로 변경"; clicked => set-status("위치변경"); }
+                                Button { text: "미확인"; enabled: selected-asset-index >= 0; accessible-label: "선택 물품 상태를 미확인으로 변경"; clicked => set-status("미확인"); }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                                Button {
+                                    text: "사진 파일 업로드 (선택 물품)";
+                                    enabled: selected-asset-index >= 0;
+                                    accessible-label: "선택 물품에 사진 파일 업로드";
+                                    clicked => attach-photo();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Tab {
+                title: "2. 대량 사진 AI 일괄 분석";
+                VerticalBox {
+                    padding: 8px; spacing: 8px;
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "사진 폴더:"; vertical-alignment: center; width: 80px; }
+                        LineEdit { text <=> photo-folder; placeholder-text: "스마트폰 사진을 모아 둔 폴더"; horizontal-stretch: 1; accessible-label: "사진 폴더 경로"; }
+                        Button { text: "찾아보기"; accessible-label: "사진 폴더 찾아보기"; clicked => browse-folder(); }
+                    }
+                    Text { text: "동작: EXIF 시각 군집화(12초) → 다중 스티커 경계 분할 → 고해상도 ROI 크롭·QR·PP-OCRv5 판독 → AI 스티커/비-스티커 자동분류 → DB 유사도 매칭(95% 이상 자동 확정, 비-스티커·저신뢰도는 3탭 수동 검수 큐)."; wrap: word-wrap; color: #334155; }
+                    TextEdit {
+                        text: engine-note;
+                        read-only: true;
+                        wrap: word-wrap;
+                        height: 60px;
+                        accessible-label: "OCR 및 의미검색 엔진 상태";
+                    }
+                    HorizontalBox {
+                        spacing: 8px;
+                        Button {
+                            text: batch-running ? "AI 분석 중…" : "폴더 전체 AI 자동 분류·매칭 시작";
+                            enabled: !batch-running && !busy;
+                            accessible-label: "지정한 사진 폴더 전체 AI 자동 분류 및 매칭 시작";
+                            clicked => start-batch();
+                        }
+                        Button {
+                            text: batch-running ? "AI 분석 중…" : "사진 파일 여러 장 선택하여 바로 AI 분석";
+                            enabled: !batch-running && !busy;
+                            accessible-label: "사진 파일을 여러 장 직접 선택하여 AI 자동 분류 및 매칭 시작";
+                            clicked => pick-batch-files();
+                        }
+                    }
+                    ProgressIndicator {
+                        progress: batch-progress;
+                        accessible-label: "AI 일괄 분석 진행률";
+                    }
+                    LineEdit { text: batch-current; read-only: true; accessible-label: "현재 처리 중인 사진 파일"; }
+                    LineEdit { text: batch-counts; read-only: true; accessible-label: "AI 일괄 분석 누적 결과"; }
+                    Text { text: "완료 후 [3. 매칭 결과 검수] 탭에서 후보를 확정하거나 [4. 통계 및 내보내기]에서 일괄 불용대상 전환 후 HWPX를 생성하세요."; color: #475569; wrap: word-wrap; }
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+                }
+            }
+            Tab {
+                title: "3. 매칭 결과 검수 및 수동 보정";
+                VerticalBox {
+                    padding: 8px; spacing: 6px;
+                    Text { text: "검수 목록을 화살표 키로 선택하면 오른쪽에 사진 미리보기와 추천 후보가 나타납니다. 후보 버튼을 누르거나 아래에서 수동 검색하여 연결하세요."; wrap: word-wrap; color: #334155; }
+                    HorizontalBox {
+                        vertical-stretch: 1; spacing: 8px;
+                        StandardListView {
+                            horizontal-stretch: 1; vertical-stretch: 1;
+                            model: review-items;
+                            current-item <=> selected-review;
+                            accessible-label: "검수 필요 사진 목록 (위아래 화살표 키로 이동)";
+                            current-item-changed(idx) => { select-review(idx); }
+                        }
+                        Rectangle {
+                            width: 240px;
+                            background: #f8fafc; border-color: #cbd5e1; border-width: 1px; border-radius: 6px;
+                            accessible-role: image;
+                            accessible-label: has-review-preview ? "선택된 검수 사진 미리보기" : "선택된 검수 사진 없음";
+                            if !has-review-preview: Text {
+                                text: "검수 항목을 선택하면\n사진이 표시됩니다";
+                                horizontal-alignment: center; vertical-alignment: center;
+                                color: #64748b; wrap: word-wrap;
+                            }
+                            if has-review-preview: Image {
+                                source: review-preview;
+                                width: 228px; height: 170px;
+                                image-fit: contain;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                    LineEdit {
+                        text: review-detail;
+                        read-only: true;
+                        accessible-label: "선택된 검수 항목 판독 내용 및 사유";
+                    }
+                    HorizontalBox {
+                        spacing: 4px;
+                        if rev-cand1 != "": Button { text: "1: " + rev-cand1; accessible-label: "추천 후보 1 연결: " + rev-cand1; clicked => pick-candidate(1); }
+                        if rev-cand2 != "": Button { text: "2: " + rev-cand2; accessible-label: "추천 후보 2 연결: " + rev-cand2; clicked => pick-candidate(2); }
+                        if rev-cand3 != "": Button { text: "3: " + rev-cand3; accessible-label: "추천 후보 3 연결: " + rev-cand3; clicked => pick-candidate(3); }
+                        if rev-cand4 != "": Button { text: "4: " + rev-cand4; accessible-label: "추천 후보 4 연결: " + rev-cand4; clicked => pick-candidate(4); }
+                        if rev-cand5 != "": Button { text: "5: " + rev-cand5; accessible-label: "추천 후보 5 연결: " + rev-cand5; clicked => pick-candidate(5); }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Button { text: "선택 항목 보류"; enabled: selected-review >= 0; accessible-label: "선택한 검수 항목 보류 처리"; clicked => hold-review(); }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        LineEdit {
+                            text <=> manual-query;
+                            placeholder-text: "수동 연결용 물품 검색 (품명·번호·초성·유의어 입력 후 Enter)";
+                            horizontal-stretch: 1;
+                            accessible-label: "수동 연결할 물품 검색어";
+                            accepted => manual-search();
+                        }
+                        Button { text: "검색"; accessible-label: "수동 연결 물품 검색"; clicked => manual-search(); }
+                    }
+                    LineEdit {
+                        text: manual-selected-text;
+                        read-only: true;
+                        accessible-label: "수동 연결 대상으로 선택된 물품";
+                    }
+                    StandardListView {
+                        height: 112px;
+                        model: manual-results;
+                        current-item <=> selected-manual-index;
+                        accessible-label: "수동 연결 후보 물품 목록 (위아래 화살표 키로 이동)";
+                        current-item-changed(idx) => { manual-select(idx); }
+                    }
+                    Button { text: "선택한 검수 항목을 이 물품에 연결"; accessible-label: "선택한 검수 항목과 물품 수동 연결"; clicked => manual-attach(); }
+                }
+            }
+            Tab {
+                title: "4. 통계 및 HWPX·엑셀 내보내기";
+                VerticalBox {
+                    padding: 8px; spacing: 6px;
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "학교/기관명:"; width: 82px; vertical-alignment: center; }
+                        LineEdit { text <=> org-name; placeholder-text: "예: 행복초등학교 (양식 내 미추홀학교 자동 치환 + 보관기관명 반영)"; horizontal-stretch: 1; accessible-label: "학교명 또는 기관명"; }
+                        Text { text: "문서 제목:"; vertical-alignment: center; }
+                        LineEdit { text <=> doc-title; placeholder-text: "비우면 불용결정조서(부서명)"; horizontal-stretch: 1; accessible-label: "불용결정조서 문서 제목 직접 입력"; }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "부서(괄호):"; width: 82px; vertical-alignment: center; }
+                        LineEdit { text <=> dept-name; placeholder-text: "예: 행정실, 직업부"; horizontal-stretch: 1; accessible-label: "제목 괄호에 들어갈 부서명"; }
+                        Text { text: "결정일자:"; vertical-alignment: center; }
+                        LineEdit { text <=> survey-date; placeholder-text: "YYYY-MM-DD"; width: 120px; accessible-label: "불용 결정 일자"; }
+                        Text { text: "사용용도:"; vertical-alignment: center; }
+                        LineEdit { text <=> usage-name; placeholder-text: "예: 교육용, 행정용"; width: 150px; accessible-label: "기본 사용용도 열 내용"; }
+                        Text { text: "단위:"; vertical-alignment: center; }
+                        LineEdit { text <=> unit-name; width: 56px; accessible-label: "불용결정조서 기본 단위"; }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "회계구분:"; width: 82px; vertical-alignment: center; }
+                        LineEdit { text <=> account-name; placeholder-text: "예: 교육비특별회계"; horizontal-stretch: 1; accessible-label: "회계구분"; }
+                        Text { text: "처분의견:"; vertical-alignment: center; }
+                        LineEdit { text <=> opinion-name; placeholder-text: "비우면 불용대상=폐기"; width: 140px; accessible-label: "처분의견"; }
+                        Text { text: "금액단위:"; vertical-alignment: center; }
+                        LineEdit { text <=> amount-unit; width: 145px; accessible-label: "금액단위 문구"; }
+                        Text { text: "치환원문:"; vertical-alignment: center; }
+                        LineEdit { text <=> replace-from; placeholder-text: "양식 속 기존 학교명(선택)"; width: 155px; accessible-label: "양식에서 학교명으로 바꿀 기존 문구"; }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        ComboBox {
+                            model: ["불용대상만", "전체 실사완료분", "미확인만", "전체", "특정 교실"];
+                            current-value <=> filter-mode; width: 160px;
+                            accessible-label: "내보내기 대상 필터";
+                        }
+                        LineEdit {
+                            text <=> filter-loc; placeholder-text: "특정 교실 선택 시 장소 입력";
+                            horizontal-stretch: 1; enabled: filter-mode == "특정 교실";
+                            accessible-label: "특정 교실 보관장소 입력";
+                        }
+                        CheckBox { text: "사진 있는 물품만"; checked <=> photo-only; accessible-label: "사진 있는 물품만 내보내기"; }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "HWPX 양식:"; width: 80px; vertical-alignment: center; }
+                        LineEdit { text <=> template-path; placeholder-text: "불용결정조서 양식 .hwpx"; horizontal-stretch: 1; accessible-label: "HWPX 양식 파일 경로"; }
+                        Button { text: "찾아보기"; accessible-label: "HWPX 양식 파일 찾아보기"; clicked => browse-template(); }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Text { text: "출력 폴더:"; width: 80px; vertical-alignment: center; }
+                        LineEdit { text <=> out-folder; placeholder-text: "생성 파일 저장 폴더"; horizontal-stretch: 1; accessible-label: "결과 파일 출력 폴더 경로"; }
+                        Button { text: "찾아보기"; accessible-label: "출력 폴더 찾아보기"; clicked => browse-out(); }
+                    }
+                    HorizontalBox {
+                        spacing: 6px;
+                        Button { text: busy ? "생성 중…" : "HWPX 불용결정조서 생성"; enabled: !busy && !batch-running; accessible-label: "HWPX 불용결정조서 파일 생성"; clicked => generate-hwpx(); }
+                        Button { text: "결과 엑셀 출력"; enabled: !busy && !batch-running; accessible-label: "실사 결과 엑셀 파일 출력"; clicked => export-xlsx(); }
+                        Button { text: "사진 있는 미확인 → 불용대상 전환"; enabled: !busy && !batch-running; accessible-label: "사진이 첨부된 미확인 물품을 일괄 불용대상으로 전환"; clicked => bulk-mark-disposal(); }
+                        Button { text: "장소별 통계 새로고침"; accessible-label: "장소별 실사 현황 통계 새로고침"; clicked => refresh-stats(); }
+                    }
+                    TextEdit {
+                        vertical-stretch: 1; horizontal-stretch: 1;
+                        text: location-stats;
+                        read-only: true;
+                        wrap: word-wrap;
+                        accessible-label: "보관장소별 실사 통계";
+                    }
+                }
+            }
+        }
+        Text { text: "작업 활동 로그 (화살표 키로 탐색)"; font-size: 12px; color: #334155; }
+        StandardListView {
+            height: 116px;
+            model: logs;
+            accessible-label: "작업 활동 로그";
+        }
+    }
+}

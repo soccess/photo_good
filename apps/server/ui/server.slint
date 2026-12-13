@@ -1,0 +1,161 @@
+// 앱2 서버 호스트 제어 UI (plan.md §4.1): 접속 QR, DB/서버/Tailscale 터널 제어, 실시간 활동 로그
+// Windows UIA 스크린리더(NVDA·내레이터) 접근성 강화: StandardListView + 읽기전용 포커스 가능 필드
+import { Button, ComboBox, LineEdit, TextEdit, StandardListView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "물품 실사 — Tailscale 웹앱 서버 호스트";
+    width: 960px;
+    height: 720px;
+
+    in-out property <string> db-path: "school_assets.db";
+    in-out property <string> port-text: "8080";
+    in-out property <string> pin-text: "";
+    in-out property <string> tunnel-mode: "Tailscale Serve (내부 HTTPS)";
+    in-out property <string> tailscale-note: "Tailscale 상태 확인 중…";
+    in-out property <bool> running: false;
+    in-out property <bool> busy: false;
+    in-out property <string> status-text: "서버가 중지되어 있습니다.";
+    in-out property <string> url-text: "";
+    in-out property <string> url-note: "";
+    in-out property <image> qr-image;
+    in-out property <string> stats-text: "";
+    in-out property <[StandardListViewItem]> logs;
+
+    callback browse-db;
+    callback start-server;
+    callback stop-server;
+    callback refresh-tailscale;
+
+    HorizontalBox {
+        padding: 12px; spacing: 14px;
+
+        VerticalBox {
+            spacing: 8px; width: 340px;
+            Text { text: "스마트폰 접속 QR"; font-size: 16px; font-weight: 700; }
+            Rectangle {
+                width: 290px; height: 290px;
+                background: #ffffff; border-color: #cbd5e1; border-width: 1px; border-radius: 8px;
+                accessible-role: image;
+                accessible-label: running ? ("스마트폰 접속 QR 코드: " + url-text) : "서버가 시작되면 접속 QR 코드가 표시됩니다";
+                if !running: Text {
+                    text: "서버를 시작하면\n접속 QR이 표시됩니다";
+                    horizontal-alignment: center; vertical-alignment: center;
+                    color: #475569; wrap: word-wrap;
+                }
+                if running: Image {
+                    source: qr-image; width: 270px; height: 270px;
+                    accessible-role: none;
+                }
+            }
+            Text { text: "대표 접속 주소 (복사 가능):"; font-size: 12px; color: #334155; }
+            LineEdit {
+                text: url-text;
+                read-only: true;
+                accessible-label: "대표 접속 주소";
+            }
+            TextEdit {
+                text: url-note;
+                read-only: true;
+                wrap: word-wrap;
+                vertical-stretch: 1;
+                accessible-label: "접속 주소 후보 및 PIN 안내";
+            }
+        }
+
+        VerticalBox {
+            spacing: 8px; horizontal-stretch: 1;
+            Text { text: "서버 및 Tailscale 터널 제어 (서버단 전용)"; font-size: 16px; font-weight: 700; }
+            HorizontalBox {
+                spacing: 6px;
+                Text { text: "DB 파일:"; width: 70px; vertical-alignment: center; }
+                LineEdit {
+                    text <=> db-path; horizontal-stretch: 1; enabled: !running && !busy;
+                    accessible-label: "SQLite DB 파일 경로";
+                }
+                Button {
+                    text: "찾아보기"; enabled: !running && !busy;
+                    accessible-label: "DB 파일 찾아보기";
+                    clicked => browse-db();
+                }
+            }
+            HorizontalBox {
+                spacing: 6px;
+                Text { text: "포트:"; width: 70px; vertical-alignment: center; }
+                LineEdit {
+                    text <=> port-text; width: 88px; enabled: !running && !busy;
+                    accessible-label: "서버 포트 번호";
+                }
+                Text { text: "PIN:"; vertical-alignment: center; }
+                LineEdit {
+                    text <=> pin-text;
+                    placeholder-text: "Funnel 시 미입력하면 6자리 자동 생성";
+                    input-type: password;
+                    horizontal-stretch: 1;
+                    enabled: !running && !busy;
+                    accessible-label: "접속 PIN 비밀번호 (Funnel 외부 공개 시 필수)";
+                }
+            }
+            HorizontalBox {
+                spacing: 6px;
+                Text { text: "접속 터널:"; width: 70px; vertical-alignment: center; }
+                ComboBox {
+                    model: [
+                        "Tailscale Serve (내부 HTTPS)",
+                        "Tailscale Funnel (외부 공개 HTTPS)",
+                        "로컬/LAN 전용"
+                    ];
+                    current-value <=> tunnel-mode;
+                    enabled: !running && !busy;
+                    horizontal-stretch: 1;
+                    accessible-label: "접속 터널 방식 선택";
+                }
+                Button {
+                    text: "상태 점검";
+                    enabled: !busy;
+                    accessible-label: "Tailscale 연결 및 Funnel 권한 다시 점검";
+                    clicked => refresh-tailscale();
+                }
+            }
+            LineEdit {
+                text: tailscale-note;
+                read-only: true;
+                accessible-label: "Tailscale 연결 상태";
+            }
+            HorizontalBox {
+                spacing: 6px;
+                Button {
+                    text: busy ? "처리 중…" : "서버 시작";
+                    enabled: !running && !busy;
+                    accessible-label: "웹 서버 및 선택한 터널 시작";
+                    clicked => start-server();
+                }
+                Button {
+                    text: "서버 중지";
+                    enabled: running && !busy;
+                    accessible-label: "웹 서버 및 터널 중지";
+                    clicked => stop-server();
+                }
+            }
+            LineEdit {
+                text: status-text;
+                read-only: true;
+                accessible-label: "현재 서버 실행 상태";
+            }
+            LineEdit {
+                text: stats-text;
+                read-only: true;
+                accessible-label: "연결된 DB 물품 및 사진 현황";
+            }
+            Text { text: "실시간 활동 로그 (화살표 키로 탐색)"; font-weight: 700; }
+            StandardListView {
+                vertical-stretch: 1;
+                model: logs;
+                accessible-label: "실시간 서버 활동 로그";
+            }
+            Text {
+                text: "안내: Tailscale Serve/Funnel 모드에서는 127.0.0.1 로컬에만 바인딩되어 교내 LAN 직접 접속을 차단하고, Tailscale HTTPS 웹앱으로만 접속됩니다. 서버 중지 또는 창을 닫으면 터널이 자동 해제됩니다.";
+                wrap: word-wrap; color: #475569; font-size: 12px;
+            }
+        }
+    }
+}
