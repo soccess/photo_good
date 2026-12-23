@@ -1,13 +1,14 @@
 //! SQLite(`school_assets.db`) 접근 계층.
 //! plan.md §2.1 스키마 + 구 단일HTML 앱 DB 호환 마이그레이션(컬럼 추가)을 담당한다.
-//! 앱1(단독)과 앱2(서버)가 동일 파일을 공유하며 WAL 모드로 동시 접근을 완화한다.
+//! `school-server`와 내장 웹 서버가 동일 파일을 사용하며 WAL 모드로 동시 접근을 완화한다.
 
 use crate::error::{CoreError, CoreResult};
 use crate::match_engine::{
     choseong_compact, is_choseong_only, matches_query, name_score, normalize, relevance_score,
 };
 use crate::model::{
-    normalize_role, Asset, DbStats, NameSuggestion, Photo, PhotoMeta, RelatedAsset, SearchFilter,
+    format_location_str, format_room_display, normalize_role, parse_room_parts, room_sort_key,
+    Asset, DbStats, NameSuggestion, Photo, PhotoMeta, RelatedAsset, RoomInfo, SearchFilter,
     SearchResult, TeacherStat, STATUS_UNCHECKED,
 };
 use crate::semantic::{
@@ -25,9 +26,17 @@ const ASSETS_DDL: &str = "CREATE TABLE IF NOT EXISTS assets(
   spec TEXT DEFAULT '', acq_date TEXT DEFAULT '', acq_price INTEGER DEFAULT 0,
   qty INTEGER DEFAULT 1, unit_price INTEGER DEFAULT 0,
   location TEXT DEFAULT '', dept_name TEXT DEFAULT '',
+  room_no TEXT DEFAULT '', room_name TEXT DEFAULT '',
+  actual_room_no TEXT DEFAULT '', actual_room_name TEXT DEFAULT '',
   orig_status TEXT DEFAULT '', life_years TEXT DEFAULT '',
   status TEXT DEFAULT '미확인', actual_location TEXT DEFAULT '', remark TEXT DEFAULT '',
   updated_at TEXT DEFAULT '', updated_by TEXT DEFAULT '', inspected_at TEXT DEFAULT '')";
+
+const ROOMS_DDL: &str = "CREATE TABLE IF NOT EXISTS rooms(
+  room_no TEXT NOT NULL DEFAULT '',
+  room_name TEXT NOT NULL DEFAULT '',
+  display_name TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(room_no, room_name))";
 
 const PHOTOS_DDL: &str = "CREATE TABLE IF NOT EXISTS asset_photos(
   photo_id INTEGER PRIMARY KEY AUTOINCREMENT, asset_manage_no TEXT NOT NULL,
@@ -54,6 +63,10 @@ const SEMANTIC_CACHE_DDL: &str = "CREATE TABLE IF NOT EXISTS semantic_embeddings
 const MIGRATIONS: &[(&str, &str, &str)] = &[
     // (테이블, 컬럼, "TEXT DEFAULT ''" 류 정의)
     ("assets", "actual_location", "TEXT DEFAULT ''"),
+    ("assets", "room_no", "TEXT DEFAULT ''"),
+    ("assets", "room_name", "TEXT DEFAULT ''"),
+    ("assets", "actual_room_no", "TEXT DEFAULT ''"),
+    ("assets", "actual_room_name", "TEXT DEFAULT ''"),
     ("assets", "remark", "TEXT DEFAULT ''"),
     ("assets", "qty", "INTEGER DEFAULT 1"),
     ("assets", "unit_price", "INTEGER DEFAULT 0"),
@@ -108,6 +121,7 @@ pub struct Db {
 const INDEX_DDL: &str = "CREATE INDEX IF NOT EXISTS idx_assets_item_name ON assets(item_name);
 CREATE INDEX IF NOT EXISTS idx_assets_class_no ON assets(asset_class_no);
 CREATE INDEX IF NOT EXISTS idx_assets_location ON assets(location);
+CREATE INDEX IF NOT EXISTS idx_assets_room_no ON assets(room_no);
 CREATE INDEX IF NOT EXISTS idx_assets_status ON assets(status);
 CREATE INDEX IF NOT EXISTS idx_assets_updated_by ON assets(updated_by);
 CREATE INDEX IF NOT EXISTS idx_photos_manage_no ON asset_photos(asset_manage_no);
@@ -133,12 +147,14 @@ impl Db {
         conn.pragma_update(None, "busy_timeout", 5000)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.execute_batch(ASSETS_DDL)?;
+        conn.execute_batch(ROOMS_DDL)?;
         conn.execute_batch(PHOTOS_DDL)?;
         conn.execute_batch(META_DDL)?;
         conn.execute_batch(SYNC_LOGS_DDL)?;
         conn.execute_batch(SEMANTIC_CACHE_DDL)?;
         // 기존 DB 마이그레이션(컬럼 추가)을 인덱스 생성보다 먼저 실행해야 신규 컬럼 인덱스가 안전하다.
         Self::ensure_columns(&conn)?;
+        Self::backfill_rooms(&conn)?;
         conn.execute_batch(INDEX_DDL)?;
         // 구 photo_type -> photo_role 복사 (photo_role 컬럼이 비어있는 행)
         let _ = conn.execute(
@@ -158,11 +174,13 @@ impl Db {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.execute_batch(ASSETS_DDL)?;
+        conn.execute_batch(ROOMS_DDL)?;
         conn.execute_batch(PHOTOS_DDL)?;
         conn.execute_batch(META_DDL)?;
         conn.execute_batch(SYNC_LOGS_DDL)?;
         conn.execute_batch(SEMANTIC_CACHE_DDL)?;
         Self::ensure_columns(&conn)?;
+        Self::backfill_rooms(&conn)?;
         conn.execute_batch(INDEX_DDL)?;
         Ok(Db {
             conn,
@@ -194,6 +212,80 @@ impl Db {
             out.push(r?);
         }
         Ok(out)
+    }
+
+    /// 기존 DB의 `location` / `actual_location` 문자열을 `(room_no, room_name)`으로 백필하고 `rooms` 테이블을 동기화한다.
+    fn backfill_rooms(conn: &Connection) -> CoreResult<()> {
+        let mut updates: Vec<(String, String, String, String, String)> = Vec::new();
+        {
+            let mut stmt = conn.prepare(
+                "SELECT asset_manage_no, COALESCE(location,''), COALESCE(actual_location,'')
+                 FROM assets
+                 WHERE (COALESCE(location,'') != '' AND COALESCE(room_no,'') = '' AND COALESCE(room_name,'') = '')
+                    OR (COALESCE(actual_location,'') != '' AND COALESCE(actual_room_no,'') = '' AND COALESCE(actual_room_name,'') = '')",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?;
+            for r in rows {
+                let (no, loc, act) = r?;
+                let (rno, rname) = parse_room_parts(&loc);
+                let (arno, arname) = parse_room_parts(&act);
+                updates.push((no, rno, rname, arno, arname));
+            }
+        }
+        if !updates.is_empty() {
+            let tx = conn.unchecked_transaction()?;
+            {
+                let mut u_stmt = tx.prepare(
+                    "UPDATE assets SET room_no = ?1, room_name = ?2, actual_room_no = ?3, actual_room_name = ?4 WHERE asset_manage_no = ?5",
+                )?;
+                let mut r_stmt = tx.prepare(
+                    "INSERT OR REPLACE INTO rooms(room_no, room_name, display_name) VALUES (?1, ?2, ?3)",
+                )?;
+                for (no, rno, rname, arno, arname) in updates {
+                    u_stmt.execute(params![rno, rname, arno, arname, no])?;
+                    if !rno.is_empty() || !rname.is_empty() {
+                        r_stmt.execute(params![rno, rname, format_room_display(&rno, &rname)])?;
+                    }
+                    if !arno.is_empty() || !arname.is_empty() {
+                        r_stmt.execute(params![arno, arname, format_room_display(&arno, &arname)])?;
+                    }
+                }
+            }
+            tx.commit()?;
+        }
+        // rooms 테이블이 비어 있고 assets에 값이 있다면 재생성
+        let room_cnt: i64 = conn
+            .query_row("SELECT COUNT(*) FROM rooms", [], |r| r.get(0))
+            .unwrap_or(0);
+        if room_cnt == 0 {
+            let mut pairs: Vec<(String, String)> = Vec::new();
+            let mut stmt = conn.prepare(
+                "SELECT DISTINCT COALESCE(room_no,''), COALESCE(room_name,'') FROM assets
+                 WHERE COALESCE(room_no,'') != '' OR COALESCE(room_name,'') != ''
+                 UNION
+                 SELECT DISTINCT COALESCE(actual_room_no,''), COALESCE(actual_room_name,'') FROM assets
+                 WHERE COALESCE(actual_room_no,'') != '' OR COALESCE(actual_room_name,'') != ''",
+            )?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            for r in rows {
+                pairs.push(r?);
+            }
+            if !pairs.is_empty() {
+                let mut r_stmt = conn.prepare(
+                    "INSERT OR REPLACE INTO rooms(room_no, room_name, display_name) VALUES (?1, ?2, ?3)",
+                )?;
+                for (no, name) in pairs {
+                    r_stmt.execute(params![no, name, format_room_display(&no, &name)])?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn conn(&self) -> &Connection {
@@ -230,9 +322,9 @@ impl Db {
                 continue;
             }
             let place = if !actual_loc.trim().is_empty() {
-                actual_loc
+                format_location_str(&actual_loc)
             } else {
-                loc
+                format_location_str(&loc)
             };
             let idx = *by_name.entry(item_name.clone()).or_insert_with(|| {
                 entries.push(NameIndexEntry {
@@ -459,10 +551,14 @@ impl Db {
             updated_at: row.get(15).unwrap_or_default(),
             updated_by: row.get(16).unwrap_or_default(),
             inspected_at: row.get(17).unwrap_or_default(),
+            room_no: row.get(18).unwrap_or_default(),
+            room_name: row.get(19).unwrap_or_default(),
+            actual_room_no: row.get(20).unwrap_or_default(),
+            actual_room_name: row.get(21).unwrap_or_default(),
         })
     }
 
-    const ASSET_COLS: &'static str = "asset_manage_no, asset_class_no, item_name, spec, acq_date, acq_price, qty, unit_price, location, dept_name, orig_status, life_years, status, actual_location, remark, updated_at, COALESCE(updated_by,''), COALESCE(inspected_at,'')";
+    const ASSET_COLS: &'static str = "asset_manage_no, asset_class_no, item_name, spec, acq_date, acq_price, qty, unit_price, location, dept_name, orig_status, life_years, status, actual_location, remark, updated_at, COALESCE(updated_by,''), COALESCE(inspected_at,''), COALESCE(room_no,''), COALESCE(room_name,''), COALESCE(actual_room_no,''), COALESCE(actual_room_name,'')";
 
     /// 엑셀 행 upsert: 물품관리번호 기준 신규/갱신. 실사필드(status/actual/remark)와
     /// 사진(asset_photos)은 보존한다(plan.md §2.2 병합 정책).
@@ -474,19 +570,28 @@ impl Db {
         let tx = self.conn.unchecked_transaction()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO assets(asset_manage_no, asset_class_no, item_name, spec, acq_date, acq_price, qty, unit_price, location, dept_name, orig_status, life_years, status, actual_location, remark, updated_at)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'미확인','','',?13)
+                "INSERT INTO assets(asset_manage_no, asset_class_no, item_name, spec, acq_date, acq_price, qty, unit_price, location, dept_name, orig_status, life_years, status, actual_location, remark, updated_at, room_no, room_name)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'미확인','','',?13,?14,?15)
                  ON CONFLICT(asset_manage_no) DO UPDATE SET
                    asset_class_no = excluded.asset_class_no, item_name = excluded.item_name,
                    spec = excluded.spec, acq_date = excluded.acq_date, acq_price = excluded.acq_price,
                    qty = excluded.qty, unit_price = excluded.unit_price,
                    location = excluded.location, dept_name = excluded.dept_name,
+                   room_no = excluded.room_no, room_name = excluded.room_name,
                    orig_status = excluded.orig_status, life_years = excluded.life_years,
                    updated_at = excluded.updated_at",
+            )?;
+            let mut room_stmt = tx.prepare(
+                "INSERT OR REPLACE INTO rooms(room_no, room_name, display_name) VALUES (?1, ?2, ?3)",
             )?;
             // 기존 존재 여부를 먼저 세어 신규/갱신을 구분
             let mut exists_stmt = tx.prepare("SELECT 1 FROM assets WHERE asset_manage_no = ?1")?;
             for a in rows {
+                let (rno, rname) = if !a.room_no.trim().is_empty() || !a.room_name.trim().is_empty() {
+                    (a.room_no.trim().to_string(), a.room_name.trim().to_string())
+                } else {
+                    parse_room_parts(&a.location)
+                };
                 let before: Option<i64> = exists_stmt
                     .query_row(params![a.asset_manage_no], |r| r.get(0))
                     .optional()?;
@@ -504,7 +609,12 @@ impl Db {
                     a.orig_status,
                     a.life_years,
                     now,
+                    rno,
+                    rname,
                 ])?;
+                if !rno.is_empty() || !rname.is_empty() {
+                    room_stmt.execute(params![rno, rname, format_room_display(&rno, &rname)])?;
+                }
                 if before.is_some() {
                     updated += 1;
                 } else {
@@ -534,7 +644,7 @@ impl Db {
 
     pub fn all_assets(&self) -> CoreResult<Vec<Asset>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {} FROM assets ORDER BY location, item_name, asset_class_no",
+            "SELECT {} FROM assets",
             Self::ASSET_COLS
         ))?;
         let rows = stmt.query_map([], Self::row_to_asset)?;
@@ -542,6 +652,12 @@ impl Db {
         for r in rows {
             out.push(r?);
         }
+        out.sort_by(|a, b| {
+            room_sort_key(&a.room_no, &a.room_name)
+                .cmp(&room_sort_key(&b.room_no, &b.room_name))
+                .then(a.item_name.cmp(&b.item_name))
+                .then(a.asset_class_no.cmp(&b.asset_class_no))
+        });
         Ok(out)
     }
 
@@ -559,9 +675,25 @@ impl Db {
             binds.push(filter.status.clone());
         }
         if !filter.location.is_empty() {
-            sql.push_str(" AND (location = ? OR actual_location = ?)");
-            binds.push(filter.location.clone());
-            binds.push(filter.location.clone());
+            let loc_q = filter.location.trim();
+            let (q_no, q_name) = parse_room_parts(loc_q);
+            if !q_no.is_empty() && q_name.is_empty() {
+                // 실번호 단독 필터(예: "109") — 해당 실번호의 모든 실명 포함
+                sql.push_str(" AND (room_no = ? OR actual_room_no = ? OR location = ? OR actual_location = ?)");
+                binds.push(q_no.clone());
+                binds.push(q_no);
+                binds.push(loc_q.to_string());
+                binds.push(loc_q.to_string());
+            } else {
+                // "109 (보건실)" 또는 "109 보건실" 모두 동일 실로 매칭
+                sql.push_str(" AND ((room_no = ? AND room_name = ?) OR (actual_room_no = ? AND actual_room_name = ?) OR location = ? OR actual_location = ?)");
+                binds.push(q_no.clone());
+                binds.push(q_name.clone());
+                binds.push(q_no);
+                binds.push(q_name);
+                binds.push(loc_q.to_string());
+                binds.push(loc_q.to_string());
+            }
         }
         let worker_filter = filter.worker.trim();
         if worker_filter == "__unworked__" {
@@ -579,7 +711,7 @@ impl Db {
             binds.push(worker_filter.to_string());
             binds.push(worker_filter.to_string());
         }
-        sql.push_str(" ORDER BY location, item_name, asset_class_no");
+        sql.push_str(" ORDER BY item_name, asset_class_no");
         let mut stmt = self.conn.prepare(&sql)?;
         let params_vec: Vec<&dyn rusqlite::ToSql> =
             binds.iter().map(|b| b as &dyn rusqlite::ToSql).collect();
@@ -588,6 +720,13 @@ impl Db {
         for r in rows {
             all.push(r?);
         }
+        // 실번호 기준 자연 정렬 (실번호 있는 실 오름차순 → 실명 → 품명 → 목록번호)
+        all.sort_by(|a, b| {
+            room_sort_key(&a.room_no, &a.room_name)
+                .cmp(&room_sort_key(&b.room_no, &b.room_name))
+                .then(a.item_name.cmp(&b.item_name))
+                .then(a.asset_class_no.cmp(&b.asset_class_no))
+        });
         // 보유기간(내용연수) 불용 판정 필터 (선택 시)
         let elig_filter = filter.eligibility.trim();
         if !elig_filter.is_empty() {
@@ -778,8 +917,19 @@ impl Db {
             vals.push(s.to_string());
         }
         if let Some(v) = actual_location {
+            let (arno, arname) = parse_room_parts(v);
             sets.push("actual_location = ?");
             vals.push(v.to_string());
+            sets.push("actual_room_no = ?");
+            vals.push(arno.clone());
+            sets.push("actual_room_name = ?");
+            vals.push(arname.clone());
+            if !arno.is_empty() || !arname.is_empty() {
+                let _ = self.conn.execute(
+                    "INSERT OR REPLACE INTO rooms(room_no, room_name, display_name) VALUES (?1, ?2, ?3)",
+                    params![arno, arname, format_room_display(&arno, &arname)],
+                );
+            }
         }
         if let Some(v) = remark {
             sets.push("remark = ?");
@@ -811,6 +961,18 @@ impl Db {
         Ok(n)
     }
 
+    /// 사진이 첨부되어 있으나 아직 '미확인' 상태인 물품 건수를 반환한다 (일괄 전환 전 확인창 표시용).
+    pub fn count_photo_unchecked(&self) -> CoreResult<usize> {
+        let c: usize = self.conn.query_row(
+            "SELECT COUNT(*) FROM assets
+             WHERE status = ?1
+               AND asset_manage_no IN (SELECT DISTINCT asset_manage_no FROM asset_photos)",
+            params![STATUS_UNCHECKED],
+            |r| r.get(0),
+        )?;
+        Ok(c)
+    }
+
     /// 사진이 첨부되어 있으나 아직 '미확인' 상태인 물품을 일괄 '불용대상'으로 전환한다.
     pub fn mark_photo_unchecked_as_disposal(&self) -> CoreResult<usize> {
         let now = now_str();
@@ -823,18 +985,50 @@ impl Db {
         Ok(n)
     }
 
-    pub fn locations(&self) -> CoreResult<Vec<String>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT location FROM assets WHERE location != ''
-             UNION SELECT actual_location FROM assets WHERE actual_location != ''
-             ORDER BY 1",
-        )?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    /// 정규화된 실 디렉터리(`rooms` 테이블) 목록을 실번호 기준으로 정렬해 반환한다.
+    pub fn rooms(&self) -> CoreResult<Vec<RoomInfo>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT room_no, room_name, display_name FROM rooms")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(RoomInfo {
+                room_no: r.get(0)?,
+                room_name: r.get(1)?,
+                display_name: r.get(2)?,
+            })
+        })?;
         let mut out = Vec::new();
         for r in rows {
             out.push(r?);
         }
+        out.sort_by(|a, b| {
+            room_sort_key(&a.room_no, &a.room_name).cmp(&room_sort_key(&b.room_no, &b.room_name))
+        });
         Ok(out)
+    }
+
+    /// 장소 필터용 목록: 실번호 기준 정렬, 표기 형식은 `실번호 (실명)` (예: `109 (보건실)`).
+    pub fn locations(&self) -> CoreResult<Vec<String>> {
+        let mut pairs: std::collections::HashSet<(String, String)> =
+            std::collections::HashSet::new();
+        let mut stmt = self.conn.prepare(
+            "SELECT COALESCE(room_no,''), COALESCE(room_name,'') FROM assets
+             WHERE COALESCE(room_no,'') != '' OR COALESCE(room_name,'') != ''
+             UNION
+             SELECT COALESCE(actual_room_no,''), COALESCE(actual_room_name,'') FROM assets
+             WHERE COALESCE(actual_room_no,'') != '' OR COALESCE(actual_room_name,'') != ''",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        for r in rows {
+            pairs.insert(r?);
+        }
+        let mut list: Vec<(String, String)> = pairs.into_iter().collect();
+        list.sort_by(|a, b| room_sort_key(&a.0, &a.1).cmp(&room_sort_key(&b.0, &b.1)));
+        Ok(list
+            .into_iter()
+            .map(|(no, name)| format_room_display(&no, &name))
+            .filter(|s| !s.is_empty())
+            .collect())
     }
 
     pub fn stats(&self) -> CoreResult<DbStats> {
@@ -924,25 +1118,30 @@ impl Db {
         })
     }
 
-    /// 장소별 등록/실사완료 집계 (앱1 4탭 통계용): (장소, 전체, 완료)
+    /// 장소별 등록/실사완료 집계 (웹 통계용): `(실번호 (실명), 전체, 완료)` — 실번호 기준 자연 정렬.
     pub fn location_stats(&self) -> CoreResult<Vec<(String, usize, usize)>> {
         let mut stmt = self.conn.prepare(
-            "SELECT location, COUNT(*),
+            "SELECT COALESCE(room_no,''), COALESCE(room_name,''), COUNT(*),
                     SUM(CASE WHEN status != '미확인' THEN 1 ELSE 0 END)
-             FROM assets GROUP BY location ORDER BY location",
+             FROM assets GROUP BY room_no, room_name",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
-                r.get::<_, usize>(1)?,
-                r.get::<_, i64>(2).unwrap_or(0) as usize,
+                r.get::<_, String>(1)?,
+                r.get::<_, usize>(2)?,
+                r.get::<_, i64>(3).unwrap_or(0) as usize,
             ))
         })?;
-        let mut out = Vec::new();
+        let mut list = Vec::new();
         for r in rows {
-            out.push(r?);
+            list.push(r?);
         }
-        Ok(out)
+        list.sort_by(|a, b| room_sort_key(&a.0, &a.1).cmp(&room_sort_key(&b.0, &b.1)));
+        Ok(list
+            .into_iter()
+            .map(|(no, name, tot, done)| (format_room_display(&no, &name), tot, done))
+            .collect())
     }
 
     /// 동일 물품에 같은 크기·촬영시각의 사진이 이미 저장되어 있는지 확인 (일괄 재스캔 중복 방지).
@@ -1541,5 +1740,69 @@ mod tests {
         let _ = std::fs::remove_file(&tmp);
         let _ = std::fs::remove_file(Path::new(&format!("{}-wal", tmp.display())));
         let _ = std::fs::remove_file(Path::new(&format!("{}-shm", tmp.display())));
+    }
+
+    #[test]
+    fn room_normalization_backfill_sort_and_filter() {
+        let db = Db::open_in_memory().unwrap();
+        let make = |no: &str, loc: &str| Asset {
+            asset_manage_no: no.into(),
+            asset_class_no: "1000".into(),
+            item_name: "테스트비품".into(),
+            location: loc.into(),
+            ..Default::default()
+        };
+        db.upsert_assets(&[
+            make("A-1", "복도"),
+            make("A-2", "124 체력단련실(고)"),
+            make("A-3", "109 보건실"),
+            make("A-4", "124 체력단련실"),
+            make("A-5", "111-1 판매실습실(전공)"),
+        ])
+        .unwrap();
+
+        let locs = db.locations().unwrap();
+        assert_eq!(
+            locs,
+            vec![
+                "109 (보건실)".to_string(),
+                "111-1 (판매실습실(전공))".to_string(),
+                "124 (체력단련실)".to_string(),
+                "124 (체력단련실(고))".to_string(),
+                "복도".to_string(),
+            ]
+        );
+        assert_eq!(db.rooms().unwrap().len(), 5);
+
+        // 실번호 단독 필터("124") -> 같은 번호의 두 실 모두 조회
+        let r124 = db
+            .search(&SearchFilter {
+                location: "124".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(r124.total, 2);
+
+        // 표준 표기 필터("109 (보건실)") & 원본 표기 필터("109 보건실") 모두 매칭
+        assert_eq!(
+            db.search(&SearchFilter {
+                location: "109 (보건실)".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .total,
+            1
+        );
+        assert_eq!(
+            db.search(&SearchFilter {
+                location: "109 보건실".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .total,
+            1
+        );
+        assert_eq!(db.all_assets().unwrap()[0].display_location(), "109 (보건실)");
+        assert_eq!(db.location_stats().unwrap()[0].0, "109 (보건실)");
     }
 }

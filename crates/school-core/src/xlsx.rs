@@ -8,7 +8,7 @@
 
 use crate::db::Db;
 use crate::error::{CoreError, CoreResult};
-use crate::model::{Asset, SyncReport};
+use crate::model::{parse_room_parts, Asset, SyncReport};
 use calamine::{Data, Range, Reader};
 use std::collections::HashMap;
 use std::path::Path;
@@ -263,6 +263,8 @@ pub fn rows_to_assets(rows: &[Row]) -> CoreResult<(Vec<Asset>, usize, String)> {
             }
         };
         let qty_raw = get_num(r, col.qty);
+        let loc_raw = get(r, col.loc);
+        let (room_no, room_name) = parse_room_parts(&loc_raw);
         assets.push(Asset {
             asset_manage_no: manage_no,
             asset_class_no: cls,
@@ -272,7 +274,9 @@ pub fn rows_to_assets(rows: &[Row]) -> CoreResult<(Vec<Asset>, usize, String)> {
             acq_price: get_num(r, col.price),
             qty: if qty_raw == 0 { 1 } else { qty_raw },
             unit_price: get_num(r, col.unit),
-            location: get(r, col.loc),
+            location: loc_raw,
+            room_no,
+            room_name,
             dept_name: get(r, col.dept),
             orig_status: get(r, col.orig),
             life_years: get(r, col.life),

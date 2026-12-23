@@ -3,7 +3,7 @@ name = "school-web"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "앱2 서버 호스트 공용 웹 서버: 모바일 웹 클라이언트 + REST API (Tailscale HTTPS 경유 접속 전제)"
+description = "물품 실사 서버 호스트 공용 웹 서버: 모바일 웹 클라이언트 + REST API (로컬/LAN HTTP)"
 
 [dependencies]
 school-core = { path = "../school-core" }
@@ -12,3 +12,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time",
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
+
+[dev-dependencies]
+zip = "2"

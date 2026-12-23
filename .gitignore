@@ -25,6 +25,10 @@ onnxruntime.dll
 .agents/
 .claude/
 agent/
+skills-lock.json
+
+# 학교 내부 물품대장 원본 엑셀 (로컬 입력 파일 — 공개 저장소 제외)
+물품보유현황*.xlsx
 
 # OS / 로그
 Thumbs.db

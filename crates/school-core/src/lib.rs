@@ -1,4 +1,4 @@
-//! school-core: 앱1·앱2·CLI가 공유하는 공통 엔진.
+//! school-core: `school-server`와 `school-web`이 공유하는 공통 엔진.
 //!
 //! - [`db`] SQLite 스키마·병합(upsert)·검색·사진 BLOB (+구 DB 마이그레이션)
 //! - [`xlsx`] `물품등록현황.xlsx` 파싱·기관명 탐지·Upsert 동기화

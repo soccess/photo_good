@@ -1,7 +1,6 @@
 //! AI 모델(PP-OCRv5·방향/곡면 보정·의미 임베딩) 통합 탐색·점검·자동 다운로드 모듈.
 //!
-//! 앱1(`school-standalone`), 앱2(`school-server`), CLI(`school-cli`)가 모두 이 모듈을 공유해
-//! 단일 `models/` 디렉터리를 일관되게 탐색하고, 누락된 모델이 있으면 실행 직후 점검·다운로드한 뒤
+//! `school-server`가 단일 `models/` 디렉터리를 일관되게 탐색하고, 누락된 모델이 있으면 실행 직후 점검·다운로드한 뒤
 //! 재시작 없이 즉시 ONNX 세션을 활성화한다.
 
 use sha2::{Digest, Sha256};
@@ -17,6 +16,9 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+pub const FILE_V6_SMALL_DET: &str = "pp-ocrv6_small_det.onnx";
+pub const FILE_V6_MEDIUM_DET: &str = "pp-ocrv6_medium_det.onnx";
+pub const FILE_V6_KOREAN_REC: &str = "korean-ppocrv6-small-rec.onnx";
 pub const FILE_MOBILE_DET: &str = "pp-ocrv5_mobile_det.onnx";
 pub const FILE_SERVER_DET: &str = "pp-ocrv5_server_det.onnx";
 pub const FILE_KOREAN_REC: &str = "korean_pp-ocrv5_mobile_rec.onnx";
@@ -60,19 +62,19 @@ pub struct ModelSpec {
 
 pub const MODEL_CATALOG: &[ModelSpec] = &[
     ModelSpec {
-        file_name: FILE_MOBILE_DET,
-        display_name: "PP-OCRv5 모바일 텍스트 검출(det)",
+        file_name: FILE_V6_SMALL_DET,
+        display_name: "PP-OCRv6 소형 텍스트 검출(small_det, v5 대비 2배 빠름)",
         tier: ModelTier::RequiredOcr,
-        approx_mb: 4.6,
-        min_bytes: 1_000_000,
-        sha256: Some("1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039"),
+        approx_mb: 9.4,
+        min_bytes: 3_000_000,
+        sha256: Some("d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"),
         urls: &[
-            "https://github.com/GreatV/oar-ocr/releases/download/v0.3.0/pp-ocrv5_mobile_det.onnx",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx",
         ],
     },
     ModelSpec {
         file_name: FILE_KOREAN_REC,
-        display_name: "PP-OCRv5 한국어 텍스트 인식(rec)",
+        display_name: "PP-OCRv5 한국어 텍스트 인식(워터마크·표선 라벨 실측 1위)",
         tier: ModelTier::RequiredOcr,
         approx_mb: 12.8,
         min_bytes: 5_000_000,
@@ -83,7 +85,7 @@ pub const MODEL_CATALOG: &[ModelSpec] = &[
     },
     ModelSpec {
         file_name: FILE_KOREAN_DICT,
-        display_name: "PP-OCRv5 한국어 문자 사전",
+        display_name: "한국어 문자 사전 (11,946자, 한글 11,172음절)",
         tier: ModelTier::RequiredOcr,
         approx_mb: 0.05,
         min_bytes: 10_000,
@@ -93,14 +95,14 @@ pub const MODEL_CATALOG: &[ModelSpec] = &[
         ],
     },
     ModelSpec {
-        file_name: FILE_SERVER_DET,
-        display_name: "PP-OCRv5 고정밀 서버 텍스트 검출(server_det)",
+        file_name: FILE_V6_MEDIUM_DET,
+        display_name: "PP-OCRv6 고정밀 텍스트 검출(medium_det, Hmean 86.2% · v5 server 대비 12.7배 빠름)",
         tier: ModelTier::HighAccuracyOcr,
-        approx_mb: 84.0,
-        min_bytes: 50_000_000,
-        sha256: Some("9a910baffbefb807ff2f7bfaa72910e3e470bd17014d798386d87bb46f442839"),
+        approx_mb: 59.2,
+        min_bytes: 40_000_000,
+        sha256: Some("eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1"),
         urls: &[
-            "https://github.com/GreatV/oar-ocr/releases/download/v0.3.0/pp-ocrv5_server_det.onnx",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx",
         ],
     },
     ModelSpec {
@@ -210,15 +212,16 @@ impl ModelsInspection {
     }
 
     pub fn required_ready(&self) -> bool {
-        // det는 mobile 또는 server 중 하나라도 있고, rec+dict가 있으면 기본 OCR 가능
-        let has_det = self
-            .files
-            .iter()
-            .any(|f| (f.file_name == FILE_MOBILE_DET || f.file_name == FILE_SERVER_DET) && f.present);
+        // det는 v6(medium/small) 또는 v5(server/mobile), rec는 v6 또는 v5 중 하나라도 있으면 OCR 가능
+        let has_det = self.files.iter().any(|f| {
+            matches!(f.file_name, FILE_V6_MEDIUM_DET | FILE_V6_SMALL_DET) && f.present
+        }) || file_meets_min(&self.dir.join(FILE_SERVER_DET), 50_000_000)
+            || file_meets_min(&self.dir.join(FILE_MOBILE_DET), 1_000_000);
         let has_rec = self
             .files
             .iter()
-            .any(|f| f.file_name == FILE_KOREAN_REC && f.present);
+            .any(|f| f.file_name == FILE_KOREAN_REC && f.present)
+            || file_meets_min(&self.dir.join(FILE_V6_KOREAN_REC), 10_000_000);
         let has_dict = self
             .files
             .iter()
@@ -320,9 +323,12 @@ fn is_cargo_target_dir(dir: &Path) -> bool {
 }
 
 fn has_any_valid_ocr_model(dir: &Path) -> bool {
-    let has_det = file_meets_min(&dir.join(FILE_SERVER_DET), 50_000_000)
+    let has_det = file_meets_min(&dir.join(FILE_V6_MEDIUM_DET), 40_000_000)
+        || file_meets_min(&dir.join(FILE_V6_SMALL_DET), 3_000_000)
+        || file_meets_min(&dir.join(FILE_SERVER_DET), 50_000_000)
         || file_meets_min(&dir.join(FILE_MOBILE_DET), 1_000_000);
-    let has_rec = file_meets_min(&dir.join(FILE_KOREAN_REC), 5_000_000);
+    let has_rec = file_meets_min(&dir.join(FILE_V6_KOREAN_REC), 10_000_000)
+        || file_meets_min(&dir.join(FILE_KOREAN_REC), 5_000_000);
     let has_dict = file_meets_min(&dir.join(FILE_KOREAN_DICT), 10_000);
     has_det && has_rec && has_dict
 }

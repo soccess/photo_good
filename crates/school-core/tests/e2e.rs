@@ -247,7 +247,13 @@ fn real_example_photos_all_three_auto_match() {
     let root = manifest_dir.parent().unwrap().parent().unwrap();
     let photos_dir = root.join("assets").join("example_photo");
     let models_dir = root.join("models");
-    if !photos_dir.exists() || !models_dir.join("pp-ocrv5_mobile_det.onnx").exists() {
+    let has_det = models_dir.join("pp-ocrv6_medium_det.onnx").exists()
+        || models_dir.join("pp-ocrv6_small_det.onnx").exists()
+        || models_dir.join("pp-ocrv5_server_det.onnx").exists()
+        || models_dir.join("pp-ocrv5_mobile_det.onnx").exists();
+    let has_rec = models_dir.join("korean-ppocrv6-small-rec.onnx").exists()
+        || models_dir.join("korean_pp-ocrv5_mobile_rec.onnx").exists();
+    if !photos_dir.exists() || !has_det || !has_rec {
         return;
     }
 

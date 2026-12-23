@@ -1,7 +1,6 @@
-//! 앱2 서버 호스트 공용 웹 서버.
-//! Slint 서버 앱(`school-server`)과 CLI(`school-cli serve`)가 동일 라우터를 공유한다.
-//! 모바일/반응형 웹 클라이언트(`assets/web.html`)를 임베드해 서빙하며,
-//! 카메라 권한(HTTPS)은 Tailscale Serve/Funnel이 제공하는 `*.ts.net` 주소로 충족한다.
+//! 물품 실사 서버 호스트 공용 웹 서버.
+//! Slint 서버 앱(`school-server`)이 사용하며,
+//! 모바일/반응형 웹 클라이언트(`assets/web.html`)를 임베드해 로컬/LAN HTTP로 서빙한다.
 
 pub mod netinfo;
 
@@ -14,8 +13,11 @@ use axum::{
 };
 use school_core::batch::{analyze_image_bytes, default_engine, OcrEngine, PhotoKind};
 use school_core::db::Db;
-use school_core::export::export_result_xlsx_bytes;
-use school_core::hwpx::{generate_hwpx_files, pack_hwpx_zip, HwpxMeta, HwpxMode};
+use school_core::export::export_result_xlsx_bytes_filtered;
+use school_core::hwpx::{
+    collect_rows_filtered, generate_hwpx_files_from_rows, pack_hwpx_zip, HwpxMeta, HwpxMode,
+    HWPX_CHUNK,
+};
 use school_core::image_proc::process_image_bytes;
 use school_core::match_engine::AUTO_MATCH_THRESHOLD;
 use school_core::model::{
@@ -39,7 +41,7 @@ pub const DEFAULT_HWPX_TEMPLATE: &[u8] =
 const ADMIN_USERNAME: &str = "admin";
 const ADMIN_DEFAULT_PASSWORD: &str = "123admin";
 
-/// PIN/관리자 비밀번호 실패 횟수 제한 (Funnel 외부 공개 시 무차별 대입 방어).
+/// PIN/관리자 비밀번호 실패 횟수 제한 (무차별 대입 방어).
 const PIN_FAIL_LIMIT: usize = 10;
 const PIN_FAIL_WINDOW: Duration = Duration::from_secs(60);
 const MAX_PIN_TRACKED_CLIENTS: usize = 1024;
@@ -66,7 +68,7 @@ pub struct AppState {
     token_seq: Arc<AtomicU64>,
     /// 클라이언트별 세션 맵 (ASCII hex 쿠키 토큰 → 교사명·세션 정보, UTF-8 헤더 인코딩 문제 원천 차단)
     sessions: Arc<Mutex<HashMap<String, SessionInfo>>>,
-    /// 활동 로그 (Slint UI 폴링용 std 채널, CLI에서는 None)
+    /// 활동 로그 (Slint UI 폴링용 std 채널, 테스트에서는 None)
     pub log_tx: Option<mpsc::Sender<String>>,
     /// OCR 엔진 이름 캐시 (응답 표시용)
     pub engine_name: Arc<Mutex<String>>,
@@ -142,7 +144,6 @@ fn is_https_request(headers: &HeaderMap) -> bool {
         .and_then(|v| v.to_str().ok())
         .map(|s| s.eq_ignore_ascii_case("https"))
         .unwrap_or(false)
-        || headers.contains_key("tailscale-user-login")
 }
 
 fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -159,20 +160,12 @@ fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 /// 소켓 피어 IP 기반으로 레이트리밋 키를 결정한다.
-/// 루프백(Tailscale Serve/Funnel 로컬 프록시)에서 들어온 경우에만 Tailscale 사용자 헤더 또는
-/// 프록시가 끝에 덧붙인 X-Forwarded-For 마지막 IP를 신뢰한다.
+/// 루프백(로컬 리버스 프록시)에서 들어온 경우에만 프록시가 끝에 덧붙인
+/// X-Forwarded-For 마지막 IP를 신뢰한다.
 fn client_key(headers: &HeaderMap, peer_ip: Option<IpAddr>) -> String {
     match peer_ip {
         Some(ip) if !ip.is_loopback() => ip.to_string(),
         Some(ip) => {
-            if let Some(ts_user) = headers
-                .get("tailscale-user-login")
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                return format!("ts:{ts_user}");
-            }
             if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
                 if let Some(last) = xff.split(',').next_back().map(str::trim) {
                     if !last.is_empty() {
@@ -407,7 +400,7 @@ impl AppState {
         if self.session_teacher(headers).is_some() {
             return PinCheck::Ok;
         }
-        // 2) X-Pin 헤더(API/CLI) 또는 레거시 ?pin= 쿼리 확인
+        // 2) X-Pin 헤더(API) 또는 레거시 ?pin= 쿼리 확인
         let key = client_key(headers, peer_ip);
         let now = Instant::now();
         if self.is_rate_limited(&key, now) {
@@ -473,6 +466,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/ocr", post(ocr))
         .route("/api/batch/analyze", post(batch_analyze))
         .route("/api/export/meta", get(export_meta))
+        .route("/api/export/candidates", post(export_candidates))
         .route("/api/export/hwpx", post(export_hwpx))
         .route("/api/export/xlsx", post(export_xlsx))
         .route("/api/admin/bulk-mark-disposal", post(admin_bulk_mark_disposal))
@@ -1887,6 +1881,18 @@ fn parse_hwpx_mode(mode: &str, location: &str) -> HwpxMode {
     }
 }
 
+fn require_logged_in(st: &AppState, headers: &HeaderMap) -> Result<(String, bool), Response> {
+    if let Some((teacher, is_admin)) = st.session_info(headers) {
+        if !teacher.trim().is_empty() {
+            return Ok((teacher, is_admin));
+        }
+    }
+    Err(err(
+        StatusCode::UNAUTHORIZED,
+        "교사명(또는 관리자)으로 로그인한 후 이용할 수 있습니다.",
+    ))
+}
+
 fn require_admin(st: &AppState, headers: &HeaderMap) -> Result<(), Response> {
     if st.is_admin_session(headers) {
         Ok(())
@@ -1910,10 +1916,12 @@ struct ExportMetaResponse {
     unit: String,
     amount_unit: String,
     replace_from: String,
+    is_admin: bool,
     location_stats: Vec<(String, usize, usize)>,
+    by_teacher: Vec<school_core::model::TeacherStat>,
 }
 
-/// 관리자용 HWPX 출력 설정 기본값 + 보관장소별 통계 조회.
+/// HWPX/엑셀 출력 설정 기본값 + 보관장소별·교사별 통계 조회 (교사·관리자 모두 이용 가능).
 async fn export_meta(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -1924,9 +1932,10 @@ async fn export_meta(
     if chk != PinCheck::Ok {
         return pin_reject(chk);
     }
-    if let Err(resp) = require_admin(&st, &headers) {
-        return resp;
-    }
+    let (_teacher, is_admin) = match require_logged_in(&st, &headers) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
     let db_arc = st.db.clone();
     let res = tokio::task::spawn_blocking(move || -> school_core::CoreResult<ExportMetaResponse> {
         let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
@@ -1948,6 +1957,7 @@ async fn export_meta(
         };
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let location_stats = db.location_stats()?;
+        let by_teacher = db.stats()?.by_teacher;
         Ok(ExportMetaResponse {
             org: db.meta_get("기관명")?,
             title: db.meta_get("hwpx_title")?,
@@ -1959,7 +1969,9 @@ async fn export_meta(
             unit,
             amount_unit,
             replace_from: db.meta_get("hwpx_replace_from")?,
+            is_admin,
             location_stats,
+            by_teacher,
         })
     })
     .await;
@@ -1970,7 +1982,184 @@ async fn export_meta(
     }
 }
 
-/// 웹에서 HWPX 불용결정조서를 직접 생성해 다운로드한다 (단일 실행 exe 4탭과 동일 엔진·메타 편집).
+#[derive(Deserialize)]
+struct ExportCandidatesBody {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    location: String,
+    #[serde(default)]
+    photo_only: bool,
+}
+
+#[derive(Serialize)]
+struct ExportTeacherBucket {
+    key: String,
+    label: String,
+    count: usize,
+    is_me: bool,
+}
+
+#[derive(Serialize)]
+struct ExportCandidateItem {
+    asset_manage_no: String,
+    asset_class_no: String,
+    item_name: String,
+    spec: String,
+    location: String,
+    status: String,
+    acq_date: String,
+    acq_price: i64,
+    photo_count: i64,
+    workers: Vec<String>,
+    has_unattributed_work: bool,
+    elig_status: String,
+    elig_text: String,
+}
+
+#[derive(Serialize)]
+struct ExportCandidatesResponse {
+    total: usize,
+    chunk_size: usize,
+    teachers: Vec<ExportTeacherBucket>,
+    items: Vec<ExportCandidateItem>,
+}
+
+/// 출력 대상 물품 목록 및 교사별 건수 미리보기 (본인 + 타교사 작업 물품 체크박스 선택용).
+async fn export_candidates(
+    State(st): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+    Json(body): Json<ExportCandidatesBody>,
+) -> Response {
+    let chk = st.check_pin(&headers, &q, Some(peer.ip()));
+    if chk != PinCheck::Ok {
+        return pin_reject(chk);
+    }
+    let (teacher, _is_admin) = match require_logged_in(&st, &headers) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let mode = parse_hwpx_mode(&body.mode, &body.location);
+    let photo_only = body.photo_only;
+    let db_arc = st.db.clone();
+    let res = tokio::task::spawn_blocking(move || -> school_core::CoreResult<ExportCandidatesResponse> {
+        let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let rows = collect_rows_filtered(&db, &mode, photo_only, None, None)?;
+        let nos: Vec<String> = rows
+            .iter()
+            .map(|r| r.asset.asset_manage_no.clone())
+            .collect();
+        let photo_counts = db.photo_counts_for(&nos)?;
+        let workers_map = db.asset_workers_for(&nos)?;
+        let today = chrono::Local::now().date_naive();
+
+        let mut teacher_counts: HashMap<String, usize> = HashMap::new();
+        let mut unattr_count = 0usize;
+        let mut unworked_count = 0usize;
+        let mut items = Vec::with_capacity(rows.len());
+
+        for r in rows {
+            let a = r.asset;
+            let pc = photo_counts.get(&a.asset_manage_no).copied().unwrap_or(0);
+            let workers = workers_map
+                .get(&a.asset_manage_no)
+                .cloned()
+                .unwrap_or_default();
+            let has_unattr = workers.is_empty()
+                && (a.status != STATUS_UNCHECKED
+                    || pc > 0
+                    || !a.actual_location.trim().is_empty()
+                    || !a.remark.trim().is_empty());
+            if workers.is_empty() {
+                if has_unattr {
+                    unattr_count += 1;
+                } else {
+                    unworked_count += 1;
+                }
+            } else {
+                for w in &workers {
+                    *teacher_counts.entry(w.clone()).or_insert(0) += 1;
+                }
+            }
+            let dc = a.disposal_check_on(today);
+            let elig_status = match dc.status {
+                DisposalEligibility::Eligible => "eligible",
+                DisposalEligibility::NotYet => "not_yet",
+                DisposalEligibility::Unknown => "unknown",
+            }
+            .to_string();
+            items.push(ExportCandidateItem {
+                location: a.effective_display_location(),
+                asset_manage_no: a.asset_manage_no,
+                asset_class_no: a.asset_class_no,
+                item_name: a.item_name,
+                spec: a.spec,
+                status: a.status,
+                acq_date: a.acq_date,
+                acq_price: a.acq_price,
+                photo_count: pc,
+                workers,
+                has_unattributed_work: has_unattr,
+                elig_status,
+                elig_text: dc.short_text,
+            });
+        }
+
+        let mut named: Vec<(String, usize)> = teacher_counts.into_iter().collect();
+        named.sort_by(|a, b| {
+            let a_me = a.0 == teacher;
+            let b_me = b.0 == teacher;
+            b_me.cmp(&a_me).then_with(|| b.1.cmp(&a.1)).then_with(|| a.0.cmp(&b.0))
+        });
+
+        let mut teachers: Vec<ExportTeacherBucket> = named
+            .into_iter()
+            .map(|(name, count)| {
+                let is_me = name == teacher;
+                ExportTeacherBucket {
+                    key: name.clone(),
+                    label: name,
+                    count,
+                    is_me,
+                }
+            })
+            .collect();
+        if unattr_count > 0 {
+            teachers.push(ExportTeacherBucket {
+                key: "__unattributed__".to_string(),
+                label: "기존 작업(미기록)".to_string(),
+                count: unattr_count,
+                is_me: false,
+            });
+        }
+        if unworked_count > 0 {
+            teachers.push(ExportTeacherBucket {
+                key: "__unworked__".to_string(),
+                label: "미작업 물품".to_string(),
+                count: unworked_count,
+                is_me: false,
+            });
+        }
+
+        Ok(ExportCandidatesResponse {
+            total: items.len(),
+            chunk_size: HWPX_CHUNK,
+            teachers,
+            items,
+        })
+    })
+    .await;
+    match res {
+        Ok(Ok(data)) => Json(data).into_response(),
+        Ok(Err(e)) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("후보 조회 실패: {e}")),
+    }
+}
+
+/// 웹에서 HWPX 불용결정조서를 직접 생성해 다운로드한다 (교사·관리자 모두 이용 가능).
+/// 다른 교사의 작업까지 교사별·개별 체크박스로 선택해 한꺼번에 출력할 수 있다.
 /// 100건 이하는 `.hwpx` 단일 파일, 100건 초과(분할)는 `.zip` 묶음으로 즉시 내려받는다.
 async fn export_hwpx(
     State(st): State<AppState>,
@@ -1983,13 +2172,16 @@ async fn export_hwpx(
     if chk != PinCheck::Ok {
         return pin_reject(chk);
     }
-    if let Err(resp) = require_admin(&st, &headers) {
-        return resp;
-    }
+    let (teacher, _is_admin) = match require_logged_in(&st, &headers) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
     let mut meta = HwpxMeta::default();
     let mut mode_str = "disposal".to_string();
     let mut loc_str = String::new();
     let mut photo_only = true;
+    let mut workers_filter: Option<Vec<String>> = None;
+    let mut asset_nos_filter: Option<Vec<String>> = None;
     let mut custom_template: Option<Vec<u8>> = None;
 
     loop {
@@ -2023,6 +2215,28 @@ async fn export_hwpx(
                 let t = field.text().await.unwrap_or_default();
                 photo_only = !matches!(t.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no");
             }
+            "workers" => {
+                let t = field.text().await.unwrap_or_default();
+                let trimmed = t.trim();
+                if !trimmed.is_empty() {
+                    if let Ok(list) = serde_json::from_str::<Vec<String>>(trimmed) {
+                        workers_filter = Some(list);
+                    } else {
+                        return err(StatusCode::BAD_REQUEST, "workers 파라미터 형식이 올바르지 않습니다.");
+                    }
+                }
+            }
+            "asset_nos" => {
+                let t = field.text().await.unwrap_or_default();
+                let trimmed = t.trim();
+                if !trimmed.is_empty() {
+                    if let Ok(list) = serde_json::from_str::<Vec<String>>(trimmed) {
+                        asset_nos_filter = Some(list);
+                    } else {
+                        return err(StatusCode::BAD_REQUEST, "asset_nos 파라미터 형식이 올바르지 않습니다.");
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -2030,9 +2244,9 @@ async fn export_hwpx(
     let mode = parse_hwpx_mode(&mode_str, &loc_str);
     let db_arc = st.db.clone();
     let work = tokio::task::spawn_blocking(
-        move || -> Result<(String, &'static str, Vec<u8>, usize), (StatusCode, String)> {
+        move || -> Result<(String, &'static str, Vec<u8>, usize, usize), (StatusCode, String)> {
             let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
-            // 편집한 학교명·제목·사용용도 등 메타를 DB에 저장(Standalone 4탭과 동일)
+            // 편집한 학교명·제목·사용용도 등 메타를 DB에 저장
             let save_meta = |k: &str, v: &str| {
                 if !v.trim().is_empty() {
                     let _ = db.meta_set(k, v.trim());
@@ -2048,20 +2262,29 @@ async fn export_hwpx(
             save_meta("hwpx_amount_unit", &meta.amount_unit);
             save_meta("hwpx_replace_from", &meta.replace_from);
 
-            let tpl: &[u8] = custom_template.as_deref().unwrap_or(DEFAULT_HWPX_TEMPLATE);
-            let files = generate_hwpx_files(&db, tpl, &mode, photo_only, &meta)
-                .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
-            if files.is_empty() {
+            let rows = collect_rows_filtered(
+                &db,
+                &mode,
+                photo_only,
+                workers_filter.as_deref(),
+                asset_nos_filter.as_deref(),
+            )
+            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+            let row_count = rows.len();
+            if row_count == 0 {
                 return Err((
                     StatusCode::BAD_REQUEST,
-                    "조건에 맞는 출력 대상 물품이 없습니다. (필터 또는 '사진 있는 물품만' 옵션을 확인하세요)"
+                    "선택된 조건에 맞는 출력 대상 물품이 없습니다. (교사/물품 체크 또는 '사진 있는 물품만' 옵션을 확인하세요)"
                         .to_string(),
                 ));
             }
+            let tpl: &[u8] = custom_template.as_deref().unwrap_or(DEFAULT_HWPX_TEMPLATE);
+            let files = generate_hwpx_files_from_rows(tpl, &rows, &meta)
+                .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
             let file_count = files.len();
             if file_count == 1 {
                 let (fname, bytes) = files.into_iter().next().unwrap();
-                Ok((fname, "application/hwp+zip", bytes, file_count))
+                Ok((fname, "application/hwp+zip", bytes, row_count, file_count))
             } else {
                 let stamp = chrono::Local::now().format("%Y%m%d").to_string();
                 let zbytes = pack_hwpx_zip(&files)
@@ -2070,6 +2293,7 @@ async fn export_hwpx(
                     format!("불용결정조서_{stamp}_분할{file_count}개.zip"),
                     "application/zip",
                     zbytes,
+                    row_count,
                     file_count,
                 ))
             }
@@ -2078,10 +2302,13 @@ async fn export_hwpx(
     .await;
 
     match work {
-        Ok(Ok((fname, mime, bytes, fcnt))) => {
+        Ok(Ok((fname, mime, bytes, rcnt, fcnt))) => {
             st.log_as(
-                "admin",
-                format!("[HWPX생성] {fname} ({fcnt}개 파일, {}KB)", bytes.len() / 1024),
+                &teacher,
+                format!(
+                    "[HWPX생성] {fname} ({rcnt}건, {fcnt}개 파일, {}KB)",
+                    bytes.len() / 1024
+                ),
             );
             let enc = percent_encode_utf8(&fname);
             let fallback = if fname.ends_with(".zip") {
@@ -2105,6 +2332,9 @@ async fn export_hwpx(
             if let Ok(v) = HeaderValue::from_str(&enc) {
                 h.insert("x-export-filename", v);
             }
+            if let Ok(v) = HeaderValue::from_str(&rcnt.to_string()) {
+                h.insert("x-export-count", v);
+            }
             resp
         }
         Ok(Err((code, msg))) => err(code, msg),
@@ -2120,9 +2350,13 @@ struct ExportXlsxBody {
     location: String,
     #[serde(default)]
     photo_only: bool,
+    #[serde(default)]
+    workers: Option<Vec<String>>,
+    #[serde(default)]
+    asset_nos: Option<Vec<String>>,
 }
 
-/// 관리자용 결과 엑셀(.xlsx) 웹 다운로드.
+/// 결과 엑셀(.xlsx) 웹 다운로드 (교사·관리자 모두 이용 가능, 선택 교사/물품 필터 지원).
 async fn export_xlsx(
     State(st): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -2134,15 +2368,24 @@ async fn export_xlsx(
     if chk != PinCheck::Ok {
         return pin_reject(chk);
     }
-    if let Err(resp) = require_admin(&st, &headers) {
-        return resp;
-    }
+    let (teacher, _is_admin) = match require_logged_in(&st, &headers) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
     let mode = parse_hwpx_mode(&body.mode, &body.location);
     let photo_only = body.photo_only;
+    let workers = body.workers;
+    let asset_nos = body.asset_nos;
     let db_arc = st.db.clone();
     let work = tokio::task::spawn_blocking(move || {
         let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
-        export_result_xlsx_bytes(&db, &mode, photo_only)
+        export_result_xlsx_bytes_filtered(
+            &db,
+            &mode,
+            photo_only,
+            workers.as_deref(),
+            asset_nos.as_deref(),
+        )
     })
     .await;
     match work {
@@ -2152,7 +2395,7 @@ async fn export_xlsx(
             }
             let stamp = chrono::Local::now().format("%Y%m%d").to_string();
             let fname = format!("물품실사결과_{stamp}.xlsx");
-            st.log_as("admin", format!("[엑셀출력] {fname} ({count}건)"));
+            st.log_as(&teacher, format!("[엑셀출력] {fname} ({count}건)"));
             let enc = percent_encode_utf8(&fname);
             let cd = format!("attachment; filename=\"disposal_result.xlsx\"; filename*=UTF-8''{enc}");
             let mut resp = (StatusCode::OK, bytes).into_response();
@@ -2172,6 +2415,9 @@ async fn export_xlsx(
             );
             if let Ok(v) = HeaderValue::from_str(&enc) {
                 h.insert("x-export-filename", v);
+            }
+            if let Ok(v) = HeaderValue::from_str(&count.to_string()) {
+                h.insert("x-export-count", v);
             }
             resp
         }
@@ -2228,7 +2474,7 @@ pub async fn serve_with_std_listener(
     Ok(())
 }
 
-/// 서버를 끝까지 실행한다 (CLI serve용). shutdown으로 중단 가능.
+/// 서버를 끝까지 실행한다. shutdown으로 중단 가능.
 pub async fn serve_forever(
     state: AppState,
     addr: std::net::SocketAddr,
@@ -2692,10 +2938,19 @@ mod tests {
         (head, raw_body)
     }
 
+    fn read_hwpx_section0_xml(hwpx_bytes: &[u8]) -> String {
+        use std::io::Read;
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(hwpx_bytes)).expect("valid hwpx zip");
+        let mut f = z.by_name("Contents/section0.xml").expect("section0.xml present");
+        let mut xml = String::new();
+        f.read_to_string(&mut xml).expect("utf-8 section0.xml");
+        xml
+    }
+
     #[tokio::test]
-    async fn admin_login_and_web_hwpx_xlsx_download() {
+    async fn teacher_cross_select_and_admin_bulk_hwpx_xlsx_download() {
         let db = Db::open_in_memory().unwrap();
-        let asset = school_core::model::Asset {
+        let a_kim = school_core::model::Asset {
             asset_manage_no: "56101530-20855752-20081015-2".into(),
             asset_class_no: "56101530-20855752".into(),
             item_name: "캐비닛".into(),
@@ -2712,14 +2967,66 @@ mod tests {
             remark: "노후화".into(),
             ..Default::default()
         };
-        db.upsert_assets(&[asset]).unwrap();
-        db.update_asset_fields(
+        let a_park = school_core::model::Asset {
+            asset_manage_no: "44101501-23234323-20200130-1".into(),
+            asset_class_no: "44101501-23234323".into(),
+            item_name: "복사기".into(),
+            spec: "Canon".into(),
+            acq_date: "2020-01-30".into(),
+            acq_price: 3_760_190,
+            qty: 1,
+            unit_price: 3_760_190,
+            location: "307 전담교사실2".into(),
+            dept_name: "전공과정".into(),
+            orig_status: "운용중".into(),
+            life_years: "5".into(),
+            status: STATUS_DISPOSAL.into(),
+            remark: "고장".into(),
+            ..Default::default()
+        };
+        let a_other = school_core::model::Asset {
+            asset_manage_no: "56122001-23457416-20190301-1".into(),
+            asset_class_no: "56122001-23457416".into(),
+            item_name: "실험대".into(),
+            spec: "LAB-2".into(),
+            acq_date: "2019-03-01".into(),
+            acq_price: 900_000,
+            qty: 1,
+            unit_price: 900_000,
+            location: "205 과학실".into(),
+            dept_name: "중등과정부".into(),
+            orig_status: "운용중".into(),
+            life_years: "10".into(),
+            status: STATUS_DISPOSAL.into(),
+            remark: "미선택".into(),
+            ..Default::default()
+        };
+        db.upsert_assets(&[a_kim, a_park, a_other]).unwrap();
+        db.update_asset_fields_by(
             "56101530-20855752-20081015-2",
             Some(STATUS_DISPOSAL),
             None,
             Some("노후화"),
+            "김영희",
         )
         .unwrap();
+        db.update_asset_fields_by(
+            "44101501-23234323-20200130-1",
+            Some(STATUS_DISPOSAL),
+            None,
+            Some("고장"),
+            "박철수",
+        )
+        .unwrap();
+        db.update_asset_fields_by(
+            "56122001-23457416-20190301-1",
+            Some(STATUS_DISPOSAL),
+            None,
+            Some("미선택"),
+            "이민수",
+        )
+        .unwrap();
+
         let st = AppState::with_ocr_engine(db, None, Arc::new(MockOcr));
 
         let std_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2731,6 +3038,10 @@ mod tests {
             })
             .await;
         });
+
+        // 0) 미로그인 상태 -> /api/export/meta 401 Unauthorized (작업자 식별 필요)
+        let (h_unauth, _) = http_raw(addr, "GET", "/api/export/meta", None, None, Vec::new()).await;
+        assert!(h_unauth.contains("401"), "expected 401 for unauthenticated: {h_unauth}");
 
         // 1) admin 틀린 비밀번호 -> 401
         let (h_bad, _) = http_raw(
@@ -2744,7 +3055,7 @@ mod tests {
         .await;
         assert!(h_bad.contains("401"), "expected 401: {h_bad}");
 
-        // 2) 일반 교사 로그인 -> /api/export/meta 403 Forbidden
+        // 2) 일반 교사(김영희) 로그인 -> /api/export/meta, /api/export/candidates, /api/export/hwpx, /api/export/xlsx 모두 200 OK
         let (h_t, _) = http_raw(
             addr,
             "POST",
@@ -2754,11 +3065,132 @@ mod tests {
             serde_json::json!({"teacher": "김영희"}).to_string().into_bytes(),
         )
         .await;
+        assert!(h_t.contains("200 OK"), "{h_t}");
         let cookie_t = extract_set_cookie_pair(&h_t);
-        let (h_forb, _) = http_raw(addr, "GET", "/api/export/meta", Some(&cookie_t), None, Vec::new()).await;
-        assert!(h_forb.contains("403"), "expected 403 for non-admin: {h_forb}");
 
-        // 3) admin / 123admin 로그인 성공
+        let (h_meta, j_meta) =
+            http_raw(addr, "GET", "/api/export/meta", Some(&cookie_t), None, Vec::new()).await;
+        assert!(h_meta.contains("200 OK"), "teacher should access export/meta: {h_meta}");
+        assert_eq!(j_meta["is_admin"], false);
+
+        let (h_cand, j_cand) = http_raw(
+            addr,
+            "POST",
+            "/api/export/candidates",
+            Some(&cookie_t),
+            Some("application/json"),
+            serde_json::json!({"mode": "disposal", "photo_only": false})
+                .to_string()
+                .into_bytes(),
+        )
+        .await;
+        assert!(h_cand.contains("200 OK"), "{h_cand}");
+        assert_eq!(j_cand["total"], 3);
+        let teacher_keys: Vec<&str> = j_cand["teachers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["key"].as_str().unwrap())
+            .collect();
+        assert!(teacher_keys.contains(&"김영희"));
+        assert!(teacher_keys.contains(&"박철수"));
+        assert!(teacher_keys.contains(&"이민수"));
+
+        // 2-a) 김영희 교사가 본인(캐비닛) + 박철수(복사기) 2건만 체크해 한꺼번에 HWPX 다운로드
+        let boundary = "----HwpxExportTestBoundary";
+        let mut mp = Vec::new();
+        for (k, v) in [
+            ("org", "행복초등학교"),
+            ("dept", "행정실"),
+            ("mode", "disposal"),
+            ("photo_only", "false"),
+            (
+                "asset_nos",
+                r#"["56101530-20855752-20081015-2","44101501-23234323-20200130-1"]"#,
+            ),
+        ] {
+            mp.extend_from_slice(
+                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n")
+                    .as_bytes(),
+            );
+        }
+        mp.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let (h_hwpx_t, hwpx_bytes_t) = http_raw_bytes(
+            addr,
+            "POST",
+            "/api/export/hwpx",
+            Some(&cookie_t),
+            Some(&format!("multipart/form-data; boundary={boundary}")),
+            mp,
+        )
+        .await;
+        assert!(h_hwpx_t.contains("200 OK"), "teacher should download hwpx: {h_hwpx_t}");
+        assert!(hwpx_bytes_t.starts_with(b"PK"), "HWPX는 유효한 ZIP이어야 함");
+        let xml_t = read_hwpx_section0_xml(&hwpx_bytes_t);
+        assert!(xml_t.contains("캐비닛"), "김영희 작업 물품 포함");
+        assert!(xml_t.contains("복사기"), "타교사(박철수) 작업 물품 포함");
+        assert!(!xml_t.contains("실험대"), "체크 해제한 물품(이민수) 제외");
+
+        // 2-b) 김영희 교사가 workers 필터로 타교사(박철수) 물품만 단독 다운로드
+        let mut mp_w = Vec::new();
+        for (k, v) in [
+            ("mode", "disposal"),
+            ("photo_only", "false"),
+            ("workers", r#"["박철수"]"#),
+        ] {
+            mp_w.extend_from_slice(
+                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n")
+                    .as_bytes(),
+            );
+        }
+        mp_w.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let (h_hwpx_w, hwpx_bytes_w) = http_raw_bytes(
+            addr,
+            "POST",
+            "/api/export/hwpx",
+            Some(&cookie_t),
+            Some(&format!("multipart/form-data; boundary={boundary}")),
+            mp_w,
+        )
+        .await;
+        assert!(h_hwpx_w.contains("200 OK"), "{h_hwpx_w}");
+        let xml_w = read_hwpx_section0_xml(&hwpx_bytes_w);
+        assert!(!xml_w.contains("캐비닛"));
+        assert!(xml_w.contains("복사기"));
+        assert!(!xml_w.contains("실험대"));
+
+        // 2-c) 일반 교사 결과 엑셀 다운로드도 가능
+        let (h_xlsx_t, xlsx_bytes_t) = http_raw_bytes(
+            addr,
+            "POST",
+            "/api/export/xlsx",
+            Some(&cookie_t),
+            Some("application/json"),
+            serde_json::json!({
+                "mode": "disposal",
+                "photo_only": false,
+                "asset_nos": ["56101530-20855752-20081015-2", "44101501-23234323-20200130-1"]
+            })
+            .to_string()
+            .into_bytes(),
+        )
+        .await;
+        assert!(h_xlsx_t.contains("200 OK"), "{h_xlsx_t}");
+        assert!(xlsx_bytes_t.starts_with(b"PK"), "XLSX는 유효한 ZIP이어야 함");
+
+        // 2-d) DB 일괄 변경 API는 여전히 admin 전용 -> 일반 교사 403
+        let (h_bulk_forb, _) = http_raw(
+            addr,
+            "POST",
+            "/api/admin/bulk-mark-disposal",
+            Some(&cookie_t),
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert!(h_bulk_forb.contains("403"), "bulk mutation remains admin-only: {h_bulk_forb}");
+
+        // 3) admin / 123admin 로그인 -> bulk API & export 모두 200 OK
         let (h_adm, j_adm) = http_raw(
             addr,
             "POST",
@@ -2774,48 +3206,16 @@ mod tests {
         assert_eq!(j_adm["is_admin"], true);
         let cookie_adm = extract_set_cookie_pair(&h_adm);
 
-        // 4) admin HWPX 불용결정조서 생성·다운로드
-        let boundary = "----HwpxExportTestBoundary";
-        let mut mp = Vec::new();
-        for (k, v) in [
-            ("org", "행복초등학교"),
-            ("dept", "행정실"),
-            ("mode", "disposal"),
-            ("photo_only", "false"),
-        ] {
-            mp.extend_from_slice(
-                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n")
-                    .as_bytes(),
-            );
-        }
-        mp.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-        let (h_hwpx, hwpx_bytes) = http_raw_bytes(
+        let (h_bulk_ok, _) = http_raw(
             addr,
             "POST",
-            "/api/export/hwpx",
+            "/api/admin/bulk-mark-disposal",
             Some(&cookie_adm),
-            Some(&format!("multipart/form-data; boundary={boundary}")),
-            mp,
+            None,
+            Vec::new(),
         )
         .await;
-        assert!(h_hwpx.contains("200 OK"), "{h_hwpx}");
-        assert!(hwpx_bytes.starts_with(b"PK"), "HWPX는 유효한 ZIP이어야 함");
-        assert!(hwpx_bytes.len() > 2000);
-
-        // 5) admin 결과 엑셀 다운로드
-        let (h_xlsx, xlsx_bytes) = http_raw_bytes(
-            addr,
-            "POST",
-            "/api/export/xlsx",
-            Some(&cookie_adm),
-            Some("application/json"),
-            serde_json::json!({"mode": "disposal", "photo_only": false})
-                .to_string()
-                .into_bytes(),
-        )
-        .await;
-        assert!(h_xlsx.contains("200 OK"), "{h_xlsx}");
-        assert!(xlsx_bytes.starts_with(b"PK"), "XLSX는 유효한 ZIP이어야 함");
+        assert!(h_bulk_ok.contains("200 OK"), "{h_bulk_ok}");
 
         let _ = tx.send(());
         let _ = srv.await;

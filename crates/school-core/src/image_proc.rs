@@ -998,7 +998,9 @@ pub fn has_blue_rfid_watermark(img: &DynamicImage) -> bool {
 }
 
 /// 파란색 RFID 워터마크를 광학적으로 제거한 고대비 OCR 이미지를 생성한다.
-/// 파란 잉크는 파란 채널(B)을 반사하므로 B 채널에서 흰 배경과 비슷해져 사라지고, 검은 인쇄 글자는 선명하게 남는다.
+/// 1) HSV 채도 기반 파란/시안 잉크 픽셀 검출 → 로컬 흰 종이 밝기로 들어올려 워터마크 제거
+/// 2) 블루 채널(B) 기반 투영과 결합해 겹친 검은 글자 획은 선명하게 보존
+/// 3) 가로/세로 전체의 38% 이상 연속된 얇은 표 테두리선만 안전하게 완화 (한글 획·하이픈 보존)
 pub fn dewatermark_blue_rfid(img: &DynamicImage) -> DynamicImage {
     let rgb = flatten_to_rgb8(img);
     let (w, h) = rgb.dimensions();
@@ -1006,10 +1008,55 @@ pub fn dewatermark_blue_rfid(img: &DynamicImage) -> DynamicImage {
     if total < 64 {
         return DynamicImage::ImageRgb8(rgb);
     }
+    // 1) HSV 채도 기반 블루/시안 워터마크 완화 + 블루 채널 히스토그램 산출
+    let mut b_plane = vec![0u8; (w * h) as usize];
     let mut hist = [0u32; 256];
+    // 밝은 배경 추정값 (상위 밝기 백분위 대체용 단순 샘플 평균)
+    let mut bg_sum = 0u64;
+    let mut bg_cnt = 0u64;
     for p in rgb.pixels() {
-        hist[p[2] as usize] += 1;
+        let max_c = p[0].max(p[1]).max(p[2]);
+        let min_c = p[0].min(p[1]).min(p[2]);
+        if max_c >= 165 && max_c.saturating_sub(min_c) <= 26 {
+            bg_sum += max_c as u64;
+            bg_cnt += 1;
+        }
     }
+    let paper_luma = if bg_cnt > 20 {
+        (bg_sum / bg_cnt).clamp(185, 248) as u8
+    } else {
+        232u8
+    };
+
+    for (idx, p) in rgb.pixels().enumerate() {
+        let (r, g, b) = (p[0], p[1], p[2]);
+        let rf = r as i32;
+        let gf = g as i32;
+        let bf = b as i32;
+        let max_c = rf.max(gf).max(bf);
+        let min_c = rf.min(gf).min(bf);
+        let chroma = max_c - min_c;
+        // 파란색/시안색 워터마크 픽셀 판별: B가 R/G보다 뚜렷하게 크고 일정 채도 이상인 경우
+        let is_blue_wm = bf >= 115 && bf - rf >= 16 && bf - gf >= 5 && chroma >= 20;
+        let val = if is_blue_wm {
+            // 겹친 검은 글자(R·G가 매우 낮음)는 어둡게 유지하고, 순수 파란 잉크는 종이색으로 복원
+            let rg_avg = (rf + gf) / 2;
+            if rg_avg < 65 && bf < 165 {
+                // 검은 글자 위를 지나가는 반투명 파란 워터마크 → 어두운 잉크 유지
+                (rg_avg + 12).clamp(0, 255) as u8
+            } else {
+                // 블루 채널과 종이 밝기를 블렌딩해 워터마크를 깨끗이 지움
+                let lifted = (bf as f32 * 0.65 + paper_luma as f32 * 0.35).round() as i32;
+                lifted.clamp(0, 255) as u8
+            }
+        } else {
+            // 일반 무채색 픽셀은 블루 채널(파란 잉크 반사 채널) 사용
+            b
+        };
+        b_plane[idx] = val;
+        hist[val as usize] += 1;
+    }
+
     let low_cut = (total / 100).max(1);
     let high_cut = total.saturating_sub(low_cut);
     let mut acc = 0u32;
@@ -1031,19 +1078,89 @@ pub fn dewatermark_blue_rfid(img: &DynamicImage) -> DynamicImage {
         }
     }
     let span = (hi.saturating_sub(lo)).max(1) as f32;
+    for v in &mut b_plane {
+        if hi > lo.saturating_add(16) {
+            *v = ((*v).saturating_sub(lo) as f32 / span * 255.0).clamp(0.0, 255.0) as u8;
+        }
+    }
+
+    // 2) 긴 직선 표 테두리 억제 (가로 폭 >= 42% 또는 세로 높이 >= 42% 연속 검은선만 백색화)
+    suppress_long_grid_lines(&mut b_plane, w as usize, h as usize);
+
     let mut out = image::RgbImage::new(w, h);
-    for (src, dst) in rgb.pixels().zip(out.pixels_mut()) {
-        let v = if hi > lo.saturating_add(16) {
-            ((src[2].saturating_sub(lo) as f32 / span) * 255.0).clamp(0.0, 255.0) as u8
-        } else {
-            src[2]
-        };
+    for (idx, dst) in out.pixels_mut().enumerate() {
+        let v = b_plane[idx];
         *dst = image::Rgb([v, v, v]);
     }
-    // 파란 워터마크 제거 후 부드러운 CLAHE만 적용해 반사광/스크래치 구간의 대비를 균일화한다
-    // (블루 채널 추출본에 강한 언샤프를 겹치면 스크래치 경계가 '6'→'8'로 번질 수 있으므로 생략).
+    // 부드러운 CLAHE만 적용해 반사광/스크래치 구간의 대비를 균일화한다.
     let gray_rgb = DynamicImage::ImageRgb8(out);
     apply_clahe_luma(&gray_rgb, 8, 8, 1.5)
+}
+
+/// 표의 긴 직선 구분선(가로 폭 >= 42% 또는 세로 높이 >= 42% 연속 어두운 픽셀)만 억제한다.
+/// 한글 획('ㅡ','ㅣ')이나 하이픈('-')처럼 짧은 선분은 절대 건드리지 않는다.
+fn suppress_long_grid_lines(gray: &mut [u8], w: usize, h: usize) {
+    if w < 80 || h < 40 {
+        return;
+    }
+    let dark_th = 115u8;
+    let h_min_run = (w * 42) / 100;
+    let v_min_run = (h * 42) / 100;
+    let mut to_clear: Vec<usize> = Vec::new();
+
+    // 가로 긴 선 탐지 (두께 1~3px 얇은 선만, 굵은 검은 띠 제외)
+    for y in 1..h.saturating_sub(1) {
+        let row = y * w;
+        let mut x = 0usize;
+        while x < w {
+            if gray[row + x] <= dark_th {
+                let start = x;
+                while x < w && gray[row + x] <= dark_th {
+                    x += 1;
+                }
+                if x - start >= h_min_run {
+                    for cx in start..x {
+                        // 위/아래 중 한쪽 이상이 밝으면 표 테두리로 간주 (글자 교차점 두께 보존)
+                        let up_bright = gray[(y - 1) * w + cx] > 165;
+                        let dn_bright = gray[(y + 1) * w + cx] > 165;
+                        if up_bright || dn_bright {
+                            to_clear.push(row + cx);
+                        }
+                    }
+                }
+            } else {
+                x += 1;
+            }
+        }
+    }
+
+    // 세로 긴 선 탐지
+    for x in 1..w.saturating_sub(1) {
+        let mut y = 0usize;
+        while y < h {
+            if gray[y * w + x] <= dark_th {
+                let start = y;
+                while y < h && gray[y * w + x] <= dark_th {
+                    y += 1;
+                }
+                if y - start >= v_min_run {
+                    for cy in start..y {
+                        let lt_bright = gray[cy * w + (x - 1)] > 165;
+                        let rt_bright = gray[cy * w + (x + 1)] > 165;
+                        if lt_bright || rt_bright {
+                            to_clear.push(cy * w + x);
+                        }
+                    }
+                }
+            } else {
+                y += 1;
+            }
+        }
+    }
+
+    for idx in to_clear {
+        gray[idx] = 244;
+    }
 }
 
 pub fn is_image_path(path: &Path) -> bool {
@@ -1054,6 +1171,37 @@ pub fn is_image_path(path: &Path) -> bool {
         ),
         None => false,
     }
+}
+
+/// 이미지 바이트를 RGBA8 픽셀 버퍼로 디코딩한다 (GUI 미리보기용, max_edge 이하로 축소).
+pub fn decode_rgba8_preview(bytes: &[u8], max_edge: u32) -> CoreResult<(u32, u32, Vec<u8>)> {
+    let dec = decode_oriented_bytes(bytes)?;
+    let img = if dec.image.width().max(dec.image.height()) > max_edge {
+        dec.image
+            .resize(max_edge, max_edge, image::imageops::FilterType::Triangle)
+    } else {
+        dec.image
+    };
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    Ok((w, h, rgba.into_raw()))
+}
+
+/// RGBA8 버퍼를 시계방향 90° 회전한다 (GUI 검수 미리보기 회전용).
+pub fn rotate_rgba8_cw90(w: u32, h: u32, src: &[u8]) -> (u32, u32, Vec<u8>) {
+    let uw = w as usize;
+    let uh = h as usize;
+    let mut dst = vec![0u8; uw * uh * 4];
+    for y in 0..uh {
+        for x in 0..uw {
+            let si = (y * uw + x) * 4;
+            let dx = uh - 1 - y;
+            let dy = x;
+            let di = (dy * uh + dx) * 4;
+            dst[di..di + 4].copy_from_slice(&src[si..si + 4]);
+        }
+    }
+    (h, w, dst)
 }
 
 #[cfg(test)]
@@ -1166,5 +1314,34 @@ mod tests {
             orig_bright_diff,
             bright_diff
         );
+    }
+
+    #[test]
+    fn dewatermark_and_grid_suppression_preserve_black_text() {
+        // 흰 배경 + 파란 RFID 워터마크 + 가로 긴 표 테두리선 + 짧은 검은 글자 획
+        let mut buf = image::RgbImage::from_pixel(200, 100, image::Rgb([242, 242, 242]));
+        // 파란 워터마크 영역 (x=10..60, y=10..30)
+        for y in 10..30 {
+            for x in 10..60 {
+                buf.put_pixel(x, y, image::Rgb([110, 155, 225]));
+            }
+        }
+        // 가로 긴 표 테두리선 (y=50, x=10..180 = 85% 폭)
+        for x in 10..180 {
+            buf.put_pixel(x, 50, image::Rgb([25, 25, 25]));
+        }
+        // 짧은 검은 글자 획 (x=100..112, y=70..73)
+        for y in 70..73 {
+            for x in 100..112 {
+                buf.put_pixel(x, y, image::Rgb([20, 20, 20]));
+            }
+        }
+        let img = DynamicImage::ImageRgb8(buf);
+        let out = dewatermark_blue_rfid(&img).to_rgb8();
+
+        // 파란 워터마크는 밝게 제거되고, 가로 긴 테두리는 억제되며, 짧은 검은 글자 획은 선명하게 남아야 한다.
+        assert!(out.get_pixel(30, 20)[0] > 180, "워터마크 밝기={}", out.get_pixel(30, 20)[0]);
+        assert!(out.get_pixel(90, 50)[0] > 180, "긴 표 테두리 밝기={}", out.get_pixel(90, 50)[0]);
+        assert!(out.get_pixel(106, 71)[0] < 90, "글자 획 밝기={}", out.get_pixel(106, 71)[0]);
     }
 }

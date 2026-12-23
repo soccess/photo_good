@@ -3,9 +3,7 @@ resolver = "2"
 members = [
     "crates/school-core",
     "crates/school-web",
-    "apps/standalone",
     "apps/server",
-    "apps/cli",
 ]
 
 [workspace.package]

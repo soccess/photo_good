@@ -66,6 +66,18 @@ pub struct Asset {
     pub orig_status: String,
     pub life_years: String,
     pub updated_at: String,
+    /// 실번호 (예: "109", "111-1", "200~201") — DB 정렬·필터 기준
+    #[serde(default)]
+    pub room_no: String,
+    /// 실명 (예: "보건실", "판매실습실(전공)")
+    #[serde(default)]
+    pub room_name: String,
+    /// 실제 확인 장소 실번호
+    #[serde(default)]
+    pub actual_room_no: String,
+    /// 실제 확인 장소 실명
+    #[serde(default)]
+    pub actual_room_name: String,
     /// 마지막으로 실사 상태·장소·사유 또는 사진을 반영한 교사명 (빈 문자열이면 미지정/데스크톱)
     #[serde(default)]
     pub updated_by: String,
@@ -93,10 +105,132 @@ impl Default for Asset {
             orig_status: String::new(),
             life_years: String::new(),
             updated_at: String::new(),
+            room_no: String::new(),
+            room_name: String::new(),
+            actual_room_no: String::new(),
+            actual_room_name: String::new(),
             updated_by: String::new(),
             inspected_at: String::new(),
         }
     }
+}
+
+/// 원본 보관장소 문자열을 `(실번호, 실명)`으로 분리한다.
+/// 예:
+/// - `"109 보건실"` -> `("109", "보건실")`
+/// - `"109 (보건실)"` -> `("109", "보건실")` (멱등 파싱)
+/// - `"111-1 판매실습실(전공)"` -> `("111-1", "판매실습실(전공)")`
+/// - `"200~201 조립실습실1,2(중고)"` -> `("200~201", "조립실습실1,2(중고)")`
+/// - `"410-1"` -> `("410-1", "")`
+/// - `"복도"` / `"2층 쉼터"` -> `("", "복도")` / `("", "2층 쉼터")`
+pub fn parse_room_parts(raw: &str) -> (String, String) {
+    let s = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if s.is_empty() {
+        return (String::new(), String::new());
+    }
+    // 선두 실번호 패턴: 숫자(1~4자리) + 선택(-숫자 | ~숫자)
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == 0 || i > 4 {
+        return (String::new(), s);
+    }
+    // "2층 쉼터", "3층 ...", "1학년" 등 한글 단위가 바로 붙은 층/학년 표기는 실번호로 보지 않음
+    let mut end = i;
+    if end < bytes.len() && (bytes[end] == b'-' || bytes[end] == b'~') {
+        let sep_pos = end;
+        end += 1;
+        let sub_start = end;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end == sub_start {
+            end = sep_pos;
+        }
+    }
+    // 실번호 뒤에 공백·괄호·문자열 끝만 허용 (예: "109", "109 보건실", "109 (보건실)", "109(보건실)")
+    let rest = &s[end..];
+    if rest.is_empty() {
+        return (s[..end].to_string(), String::new());
+    }
+    let next_ch = rest.chars().next().unwrap_or('\0');
+    if next_ch != ' ' && next_ch != '(' {
+        return (String::new(), s);
+    }
+    let room_no = s[..end].to_string();
+    let mut room_name = rest.trim().to_string();
+    // 바깥 괄호 한 쌍만 균형 검사 후 제거 (예: "(보건실)" -> "보건실", "(판매실습실(전공))" -> "판매실습실(전공)")
+    if let Some(inner) = room_name.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
+        let mut depth = 0i32;
+        let mut balanced = true;
+        for ch in inner.chars() {
+            if ch == '(' {
+                depth += 1;
+            } else if ch == ')' {
+                depth -= 1;
+                if depth < 0 {
+                    balanced = false;
+                    break;
+                }
+            }
+        }
+        if balanced && depth == 0 {
+            room_name = inner.trim().to_string();
+        }
+    }
+    (room_no, room_name)
+}
+
+/// `(실번호, 실명)`을 `"실번호 (실명)"` 형식으로 표기한다 (예: `"109 (보건실)"`).
+pub fn format_room_display(room_no: &str, room_name: &str) -> String {
+    let no = room_no.trim();
+    let name = room_name.trim();
+    match (no.is_empty(), name.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => no.to_string(),
+        (true, false) => name.to_string(),
+        (false, false) => format!("{no} ({name})"),
+    }
+}
+
+/// 임의의 보관장소 문자열을 `"실번호 (실명)"` 표준 표기 문자열로 변환한다.
+pub fn format_location_str(raw: &str) -> String {
+    let (no, name) = parse_room_parts(raw);
+    format_room_display(&no, &name)
+}
+
+/// 실번호 기준 자연 정렬 키 (실번호 있는 실 우선 → 숫자 오름차순 → 부번호 오름차순 → 실명).
+pub fn room_sort_key(room_no: &str, room_name: &str) -> (u8, u32, u8, u32, String, String) {
+    let no = room_no.trim();
+    if no.is_empty() {
+        return (1, u32::MAX, 1, u32::MAX, String::new(), room_name.trim().to_string());
+    }
+    let mut main_end = 0usize;
+    let bytes = no.as_bytes();
+    while main_end < bytes.len() && bytes[main_end].is_ascii_digit() {
+        main_end += 1;
+    }
+    let main_num = no[..main_end].parse::<u32>().unwrap_or(u32::MAX);
+    let tail = &no[main_end..];
+    let (sub_kind, sub_num) = if tail.is_empty() {
+        (0u8, 0u32)
+    } else {
+        let sep = tail.as_bytes()[0];
+        let digits: String = tail[1..].chars().take_while(|c| c.is_ascii_digit()).collect();
+        let kind = if sep == b'-' { 1 } else { 2 };
+        (kind, digits.parse::<u32>().unwrap_or(0))
+    };
+    (0, main_num, sub_kind, sub_num, no.to_string(), room_name.trim().to_string())
+}
+
+/// normalized room directory entry (`rooms` table).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomInfo {
+    pub room_no: String,
+    pub room_name: String,
+    pub display_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -371,6 +505,34 @@ impl Asset {
     pub fn disposal_check_on(&self, today: NaiveDate) -> DisposalCheck {
         check_disposal_eligibility(&self.acq_date, &self.life_years, today)
     }
+
+    /// 등록 보관장소의 표준 표기 (`실번호 (실명)`, 예: `109 (보건실)`).
+    pub fn display_location(&self) -> String {
+        if !self.room_no.trim().is_empty() || !self.room_name.trim().is_empty() {
+            format_room_display(&self.room_no, &self.room_name)
+        } else {
+            format_location_str(&self.location)
+        }
+    }
+
+    /// 실제 확인 장소의 표준 표기 (`실번호 (실명)`).
+    pub fn display_actual_location(&self) -> String {
+        if !self.actual_room_no.trim().is_empty() || !self.actual_room_name.trim().is_empty() {
+            format_room_display(&self.actual_room_no, &self.actual_room_name)
+        } else {
+            format_location_str(&self.actual_location)
+        }
+    }
+
+    /// 유효 보관장소 표준 표기 (실제 확인 장소 우선, 없으면 등록 장소).
+    pub fn effective_display_location(&self) -> String {
+        let act = self.display_actual_location();
+        if !act.is_empty() {
+            act
+        } else {
+            self.display_location()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -510,5 +672,32 @@ mod tests {
         let c4 = check_disposal_eligibility("2020-02-29", "5년", today);
         assert_eq!(c4.status, DisposalEligibility::Eligible);
         assert_eq!(c4.expiry_date, "2025-02-28");
+    }
+
+    #[test]
+    fn room_parse_format_and_sort() {
+        assert_eq!(parse_room_parts("109 보건실"), ("109".into(), "보건실".into()));
+        assert_eq!(parse_room_parts("109 (보건실)"), ("109".into(), "보건실".into()));
+        assert_eq!(
+            parse_room_parts("111-1 판매실습실(전공)"),
+            ("111-1".into(), "판매실습실(전공)".into())
+        );
+        assert_eq!(
+            parse_room_parts("200~201 조립실습실1,2(중고)"),
+            ("200~201".into(), "조립실습실1,2(중고)".into())
+        );
+        assert_eq!(parse_room_parts("410-1"), ("410-1".into(), "".into()));
+        assert_eq!(parse_room_parts("2층 쉼터"), ("".into(), "2층 쉼터".into()));
+        assert_eq!(parse_room_parts("복도"), ("".into(), "복도".into()));
+
+        assert_eq!(format_location_str("109 보건실"), "109 (보건실)");
+        assert_eq!(format_location_str("109 (보건실)"), "109 (보건실)");
+        assert_eq!(format_location_str("111-1 판매실습실(전공)"), "111-1 (판매실습실(전공))");
+        assert_eq!(format_location_str("410-1"), "410-1");
+        assert_eq!(format_location_str("복도"), "복도");
+
+        assert!(room_sort_key("99", "가") < room_sort_key("109", "보건실"));
+        assert!(room_sort_key("111", "중3-2") < room_sort_key("111-1", "판매실습실(전공)"));
+        assert!(room_sort_key("502", "된장제작실") < room_sort_key("", "복도"));
     }
 }

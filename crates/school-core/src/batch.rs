@@ -1,4 +1,4 @@
-//! 앱1 대량 사진 AI 일괄 매칭 파이프라인 (plan.md §3.2).
+//! 대량 사진 AI 일괄 매칭 파이프라인 (plan.md §3.2).
 //!
 //! 1단계 EXIF 시간 군집화 -> 2단계 스티커/외형 판별 -> 3단계 QR·OCR 판독+DB 매칭
 //! -> 4단계 동반 외형 사진 자동 귀속.
@@ -121,6 +121,14 @@ pub trait OcrEngine: Send + Sync {
             parsed,
         })
     }
+    /// 2단계 하이브리드 모드에서 1차(고속) 매칭 실패/모호 시 고정밀 검출기로 재판독한다.
+    fn recognize_image_accurate(&self, _path: &Path, _img: &DynamicImage) -> Option<OcrOutcome> {
+        None
+    }
+    /// 2단계 고정밀 재시도가 가능한지 여부.
+    fn supports_accurate_retry(&self) -> bool {
+        false
+    }
     fn name(&self) -> &str;
     /// 모델 준비 상태 설명 (UI 표시용). 모델 부재 시 그 사유를 반환한다.
     fn status_note(&self) -> String;
@@ -157,27 +165,95 @@ impl OcrEngine for QrOcrEngine {
         "QR 판독(rqrr)"
     }
     fn status_note(&self) -> String {
-        "QR 판독 엔진 사용 중 (PP-OCRv5 ONNX 모델 없음: scripts/download_models.ps1 로 models/ 에 모델 다운로드 시 OCR 활성화)".into()
+        "QR 판독 엔진 사용 중 (PP-OCRv6/v5 한국어 ONNX 모델 없음: scripts/download_models.ps1 로 models/ 에 모델 다운로드 시 OCR 활성화)".into()
     }
 }
 
-/// PP-OCRv5 모델 파일명 (기본 모바일 det 약 4.6MB + 한글 rec 약 12.8MB + 사전).
-/// 고성능 선택 모델(`pp-ocrv5_server_det.onnx`, `pp-lcnet_*_textline_ori.onnx`)이
-/// `models/`에 함께 있으면 자동으로 우선 사용한다 (`scripts/download_models.ps1 -HighAccuracy`).
-/// 출처·SHA-256은 `scripts/download_models.ps1`에 고정되어 있다.
+/// OCR 모델 파일명 우선순위 (실측 9종 벤치마크 결과 반영):
+/// - det: PP-OCRv6 medium_det(62MB, Hmean 86.2%, 4/4 자동매칭, v5 server 대비 12.7x 빠름)
+///        > PP-OCRv6 small_det(9.9MB, Hmean 84.1%, v5 mobile 대비 2x 빠름)
+///        > PP-OCRv5 server_det(84MB) > PP-OCRv5 mobile_det(4.6MB)
+/// - rec: korean_pp-ocrv5_mobile_rec(13.4MB, 파란 RFID 워터마크·표선 라벨 실측 1위)
+///        > korean-ppocrv6-small-rec(17.9MB, 깨끗한 인쇄체 CER 1.19%, 워터마크 노이즈 약함)
+/// - 선택 보조: pp-lcnet_x1_0_doc_ori / pp-lcnet_x1_0_textline_ori / uvdoc
+/// 출처·SHA-256은 `crates/school-core/src/models.rs` 및 `scripts/download_models.ps1`에 고정되어 있다.
+pub const PPOCRV6_MEDIUM_DET_FILE: &str = "pp-ocrv6_medium_det.onnx";
+pub const PPOCRV6_SMALL_DET_FILE: &str = "pp-ocrv6_small_det.onnx";
+pub const PPOCRV6_KOREAN_REC_FILE: &str = "korean-ppocrv6-small-rec.onnx";
 pub const PPOCR_DET_FILE: &str = "pp-ocrv5_mobile_det.onnx";
 pub const PPOCR_SERVER_DET_FILE: &str = "pp-ocrv5_server_det.onnx";
 pub const PPOCR_REC_FILE: &str = "korean_pp-ocrv5_mobile_rec.onnx";
 pub const PPOCR_DICT_FILE: &str = "ppocrv5_korean_dict.txt";
+pub const PPOCR_DOC_ORI_FILE: &str = "pp-lcnet_x1_0_doc_ori.onnx";
 pub const PPOCR_TEXTLINE_ORI_LARGE_FILE: &str = "pp-lcnet_x1_0_textline_ori.onnx";
+pub const PPOCR_UVDOC_FILE: &str = "uvdoc.onnx";
 
-/// 프로세스 공용 OCR 세션 캐시 (디렉터리별 1회만 구축).
-/// 앱1은 배치 시작 시 1회, 앱2 서버는 요청마다 엔진을 새로 만들어도
-/// ONNX 세션 구축 비용은 최초 1회만 든다.
+/// OCR 실행 모드 (속도 ↔ 정확도 전환).
+/// - `AutoHybrid`: `small_det` 1차 고속 판독 → 미완성·저신뢰·동점 모호 시에만 `medium_det` 자동 재시도 (권장)
+/// - `Fast`: `small_det` 전용 (약 2배 빠름)
+/// - `HighAccuracy`: `medium_det` 전용 (최고 정확도)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum OcrMode {
+    AutoHybrid = 0,
+    Fast = 1,
+    HighAccuracy = 2,
+}
+
+impl OcrMode {
+    pub fn label(&self) -> &'static str {
+        match self {
+            OcrMode::AutoHybrid => "자동 2단계 (고속+정확)",
+            OcrMode::Fast => "고속 모드 (small_det)",
+            OcrMode::HighAccuracy => "고정밀 모드 (medium_det)",
+        }
+    }
+    pub fn from_label(s: &str) -> Self {
+        if s.contains("고속 모드") || s.eq_ignore_ascii_case("fast") {
+            OcrMode::Fast
+        } else if s.contains("고정밀") || s.eq_ignore_ascii_case("high") || s.eq_ignore_ascii_case("accurate") {
+            OcrMode::HighAccuracy
+        } else {
+            OcrMode::AutoHybrid
+        }
+    }
+}
+
+static OCR_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_ocr_mode(mode: OcrMode) {
+    OCR_MODE.store(mode as u8, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn get_ocr_mode() -> OcrMode {
+    match OCR_MODE.load(std::sync::atomic::Ordering::SeqCst) {
+        1 => OcrMode::Fast,
+        2 => OcrMode::HighAccuracy,
+        _ => OcrMode::AutoHybrid,
+    }
+}
+
+/// 프로세스 공용 OCR 세션 캐시: `(models_dir, det_file, rec_file, models_fingerprint)` 키로
+/// `small_det`과 `medium_det` 세션을 동시에 따뜻하게 유지해 2단계 하이브리드 전환 비용을 0으로 줄인다.
 type SharedOcr = Result<std::sync::Arc<oar_ocr::oarocr::OAROCR>, String>;
-static OCR_CACHE: std::sync::Mutex<Option<(PathBuf, SharedOcr)>> = std::sync::Mutex::new(None);
+type OcrCacheKey = (PathBuf, String, String, String);
+static OCR_CACHE: std::sync::Mutex<Option<std::collections::HashMap<OcrCacheKey, SharedOcr>>> =
+    std::sync::Mutex::new(None);
+static OCR_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// ONNX OCR 엔진 ([OcrEngine] 구현체): PP-OCRv5 모바일 det+한글 rec 추론.
+/// OCR ONNX 세션 캐시를 비우고 에포크를 증가시킨다 (모델 다운로드/교체 후 재시작 없이 즉시 반영).
+pub fn invalidate_ocr_cache() {
+    if let Ok(mut guard) = OCR_CACHE.lock() {
+        *guard = None;
+    }
+    OCR_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn ocr_epoch() -> u64 {
+    OCR_EPOCH.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// ONNX OCR 엔진 ([OcrEngine] 구현체): PP-OCRv6 한국어(우선) / PP-OCRv5 한국어(폴백) + QR 추론.
 ///
 /// 판독 순서: ① QR(rqrr) 정확 매칭 우선 ② ONNX OCR(det→crop→CTC rec).
 /// 모델이 없거나 로드/추론에 실패하면 None을 반환해 호출자를 검수 큐로 보낸다
@@ -190,87 +266,159 @@ impl OnnxOcrEngine {
     pub fn new(models_dir: PathBuf) -> Self {
         OnnxOcrEngine { models_dir }
     }
-    /// 모델 디렉터리 결정: `SCHOOL_MODELS_DIR` 환경변수 > exe 옆 `models/` >
-    /// 현재 작업 디렉터리 `models/` (개발 시 저장소 루트 models/를 찾기 위함).
-    /// 어느 쪽에도 모델이 없으면 exe 옆 `models/`를 기본값으로 돌려준다.
+    /// 통합 `models/` 디렉터리 탐색 (`crate::models::resolve_models_dir()` 재사용).
     pub fn default_dir() -> PathBuf {
-        if let Ok(env) = std::env::var("SCHOOL_MODELS_DIR") {
-            if !env.trim().is_empty() {
-                return PathBuf::from(env);
-            }
-        }
-        let exe_models = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("models")));
-        let cwd_models = Some(PathBuf::from("models"));
-        for cand in [exe_models.clone(), cwd_models] {
-            if let Some(d) = &cand {
-                if (d.join(PPOCR_SERVER_DET_FILE).exists() || d.join(PPOCR_DET_FILE).exists())
-                    && d.join(PPOCR_REC_FILE).exists()
-                    && d.join(PPOCR_DICT_FILE).exists()
-                {
-                    return d.clone();
+        crate::models::resolve_models_dir()
+    }
+    /// 활성 텍스트 검출 모델 경로: 현재 `OcrMode` 및 보유 모델에 따라 선택.
+    pub fn det_model_path(&self) -> PathBuf {
+        match get_ocr_mode() {
+            OcrMode::Fast => self.fast_det_model_path(),
+            OcrMode::HighAccuracy => self.accurate_det_model_path(),
+            OcrMode::AutoHybrid => {
+                if self.has_dual_det_models() {
+                    self.fast_det_model_path()
+                } else {
+                    self.accurate_det_model_path()
                 }
             }
         }
-        exe_models.unwrap_or_else(|| PathBuf::from("models"))
     }
-    /// 활성 텍스트 검출 모델 경로: 고정밀 서버 det(`pp-ocrv5_server_det.onnx`) 우선, 없으면 모바일 det.
-    pub fn det_model_path(&self) -> PathBuf {
-        let server = self.models_dir.join(PPOCR_SERVER_DET_FILE);
-        if server.exists() {
-            server
-        } else {
-            self.models_dir.join(PPOCR_DET_FILE)
-        }
-    }
-    /// 선택 텍스트라인 방향 분류 모델 경로 (고정밀 x1_0 모델이 배치된 경우에만 활성화;
-    /// 초소형 x0_25는 치수 표기·짧은 한글 셀을 180° 오반전할 수 있어 자동 활성에서 제외).
-    pub fn textline_ori_path(&self) -> Option<PathBuf> {
-        let p = self.models_dir.join(PPOCR_TEXTLINE_ORI_LARGE_FILE);
-        if p.exists() {
-            Some(p)
-        } else {
-            None
-        }
-    }
-    /// det/rec/dict 3종이 모두 존재하는지.
-    pub fn is_available(&self) -> bool {
-        self.det_model_path().exists()
-            && self.models_dir.join(PPOCR_REC_FILE).exists()
-            && self.models_dir.join(PPOCR_DICT_FILE).exists()
-    }
-    /// 공용 세션 가져오기 (없으면 구축 후 캐시). 성공한 세션만 캐시해 모델 추가 후 재시도를 허용한다.
-    fn shared_ocr(&self) -> SharedOcr {
-        let mut guard = OCR_CACHE.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some((dir, cached)) = &*guard {
-            if *dir == self.models_dir && cached.is_ok() {
-                return cached.clone();
+    /// 고속 텍스트 검출 모델 경로: v6 small > v5 mobile > v6 medium > v5 server.
+    pub fn fast_det_model_path(&self) -> PathBuf {
+        for cand in [
+            PPOCRV6_SMALL_DET_FILE,
+            PPOCR_DET_FILE,
+            PPOCRV6_MEDIUM_DET_FILE,
+            PPOCR_SERVER_DET_FILE,
+        ] {
+            let p = self.models_dir.join(cand);
+            if p.exists() {
+                return p;
             }
         }
-        let det_path = self.det_model_path();
+        self.models_dir.join(PPOCRV6_SMALL_DET_FILE)
+    }
+    /// 고정밀 텍스트 검출 모델 경로: v6 medium > v5 server > v6 small > v5 mobile.
+    pub fn accurate_det_model_path(&self) -> PathBuf {
+        for cand in [
+            PPOCRV6_MEDIUM_DET_FILE,
+            PPOCR_SERVER_DET_FILE,
+            PPOCRV6_SMALL_DET_FILE,
+            PPOCR_DET_FILE,
+        ] {
+            let p = self.models_dir.join(cand);
+            if p.exists() {
+                return p;
+            }
+        }
+        self.models_dir.join(PPOCRV6_MEDIUM_DET_FILE)
+    }
+    /// 고속(`small_det`/`mobile_det`)과 고정밀(`medium_det`/`server_det`)이 모두 설치되어 2단계 자동 전환이 가능한지.
+    pub fn has_dual_det_models(&self) -> bool {
+        let has_fast = self.models_dir.join(PPOCRV6_SMALL_DET_FILE).exists()
+            || self.models_dir.join(PPOCR_DET_FILE).exists();
+        let has_acc = self.models_dir.join(PPOCRV6_MEDIUM_DET_FILE).exists()
+            || self.models_dir.join(PPOCR_SERVER_DET_FILE).exists();
+        has_fast && has_acc
+    }
+    /// 활성 한국어 텍스트 인식 모델 경로:
+    /// 파란 RFID 워터마크·표선 스티커 실측 1위인 `korean_pp-ocrv5_mobile_rec.onnx`를 우선 사용하고,
+    /// 없을 때만 깨끗한 인쇄체 특화 `korean-ppocrv6-small-rec.onnx`로 폴백한다.
+    pub fn rec_model_path(&self) -> PathBuf {
+        let v5 = self.models_dir.join(PPOCR_REC_FILE);
+        if v5.exists() {
+            v5
+        } else {
+            let v6 = self.models_dir.join(PPOCRV6_KOREAN_REC_FILE);
+            if v6.exists() { v6 } else { v5 }
+        }
+    }
+    /// 선택 문서 방향(0/90/180/270°) 모델 경로.
+    pub fn doc_ori_path(&self) -> Option<PathBuf> {
+        let p = self.models_dir.join(PPOCR_DOC_ORI_FILE);
+        if p.exists() { Some(p) } else { None }
+    }
+    /// 선택 텍스트라인 방향 분류 모델 경로 (고정밀 x1_0 모델만 자동 활성화).
+    pub fn textline_ori_path(&self) -> Option<PathBuf> {
+        let p = self.models_dir.join(PPOCR_TEXTLINE_ORI_LARGE_FILE);
+        if p.exists() { Some(p) } else { None }
+    }
+    /// 선택 곡면/원근 보정(UVDoc) 모델 경로.
+    pub fn uvdoc_path(&self) -> Option<PathBuf> {
+        let p = self.models_dir.join(PPOCR_UVDOC_FILE);
+        if p.exists() { Some(p) } else { None }
+    }
+    /// 활성 det/rec/dict 3종이 모두 존재하는지.
+    pub fn is_available(&self) -> bool {
+        self.det_model_path().exists()
+            && self.rec_model_path().exists()
+            && self.models_dir.join(PPOCR_DICT_FILE).exists()
+    }
+    /// 공용 세션 가져오기 (모델 파일/지문별 캐시로 고속·고정밀 세션을 동시에 유지).
+    fn shared_ocr(&self) -> SharedOcr {
+        self.shared_ocr_for(&self.det_model_path())
+    }
+    fn shared_ocr_for(&self, det_path: &Path) -> SharedOcr {
+        let rec_path = self.rec_model_path();
+        let det_name = det_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        let rec_name = rec_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        let fp = crate::models::models_fingerprint(&self.models_dir);
+        let key: OcrCacheKey = (self.models_dir.clone(), det_name.clone(), rec_name, fp);
+        {
+            let guard = OCR_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(map) = &*guard {
+                if let Some(cached) = map.get(&key) {
+                    if cached.is_ok() {
+                        return cached.clone();
+                    }
+                }
+            }
+        }
+        let doc_ori_path = self.doc_ori_path();
         let ori_path = self.textline_ori_path();
+        let uvdoc_path = self.uvdoc_path();
+        let is_v6_det = det_name.starts_with("pp-ocrv6_");
         let built = (|| {
             use oar_ocr::domain::tasks::TextDetectionConfig;
             use oar_ocr::oarocr::{CropStrategy, OAROCRBuilder};
             use oar_ocr::processors::LimitType;
 
             // 표·소형 인쇄 라벨 최적화 검출 설정:
+            // - PP-OCRv6 공식 권장값(thresh=0.2, box=0.45, unclip=1.4)을 기반으로 소형 글자 보존용 튜닝
             // - limit_side_len=1600: 기본값 960으로 인한 고해상도 축소/숫자 손실 방지
-            // - unclip_ratio=1.55: 기본값 2.0으로 인한 표 세로선/옆 열 침범 방지
-            // - box_threshold=0.45 / score_threshold=0.25: 반사광·스크래치 구간 텍스트 누락 방지
-            let det_cfg = TextDetectionConfig {
-                score_threshold: 0.25,
-                box_threshold: 0.45,
-                unclip_ratio: 1.55,
-                max_candidates: 2000,
-                limit_side_len: Some(1600),
-                limit_type: Some(LimitType::Max),
-                max_side_len: Some(2560),
+            let det_cfg = if is_v6_det {
+                TextDetectionConfig {
+                    score_threshold: 0.22,
+                    box_threshold: 0.45,
+                    unclip_ratio: 1.45,
+                    max_candidates: 2500,
+                    limit_side_len: Some(1600),
+                    limit_type: Some(LimitType::Max),
+                    max_side_len: Some(2560),
+                }
+            } else {
+                TextDetectionConfig {
+                    score_threshold: 0.25,
+                    box_threshold: 0.45,
+                    unclip_ratio: 1.55,
+                    max_candidates: 2000,
+                    limit_side_len: Some(1600),
+                    limit_type: Some(LimitType::Max),
+                    max_side_len: Some(2560),
+                }
             };
             let mut builder = OAROCRBuilder::new(
-                det_path,
-                self.models_dir.join(PPOCR_REC_FILE),
+                det_path.to_path_buf(),
+                rec_path,
                 self.models_dir.join(PPOCR_DICT_FILE),
             )
             .text_detection_config(det_cfg)
@@ -282,6 +430,12 @@ impl OnnxOcrEngine {
             .split_column_gutters(true)
             .split_line_gaps(true);
 
+            if let Some(dori) = doc_ori_path {
+                builder = builder.with_document_image_orientation_classification(dori);
+            }
+            if let Some(uv) = uvdoc_path {
+                builder = builder.with_document_image_rectification(uv);
+            }
             if let Some(ori) = ori_path {
                 builder = builder.with_text_line_orientation_classification(ori);
             }
@@ -292,9 +446,181 @@ impl OnnxOcrEngine {
                 .map_err(|e| e.to_string())
         })();
         if built.is_ok() {
-            *guard = Some((self.models_dir.clone(), built.clone()));
+            let mut guard = OCR_CACHE.lock().unwrap_or_else(|p| p.into_inner());
+            let map = guard.get_or_insert_with(std::collections::HashMap::new);
+            map.insert(key, built.clone());
         }
         built
+    }
+    fn recognize_image_with_session(
+        &self,
+        ocr: std::sync::Arc<oar_ocr::oarocr::OAROCR>,
+        img: &DynamicImage,
+    ) -> Option<OcrOutcome> {
+        let mut best: Option<((bool, bool, usize), OcrOutcome)> = None;
+        let mut base_text = String::new();
+
+        let consider = |best: &mut Option<((bool, bool, usize), OcrOutcome)>,
+                        text: String,
+                        deg: u16,
+                        used_roi: bool,
+                        area_ratio: f32|
+         -> bool {
+            let parsed = parse_sticker_text(&text);
+            let q = sticker_text_quality(&parsed, &text);
+            let complete = is_complete_sticker(&parsed);
+            let strong = is_strong_sticker(&parsed);
+            let rank = (complete, strong, q);
+            if best.as_ref().is_none_or(|(br, _)| rank > *br) {
+                *best = Some((
+                    rank,
+                    OcrOutcome {
+                        text,
+                        has_qr: false,
+                        used_rotation_deg: deg,
+                        used_roi_crop: used_roi,
+                        sticker_area_ratio: area_ratio,
+                        parsed,
+                    },
+                ));
+            }
+            complete
+        };
+
+        // Tier 0-b: 정방향(0°) 고해상도(최대 1920px) 1차 추론 + 보완 화질 보정 신뢰도 융합
+        let t0_img = cap_long_edge(img, 1920);
+        let has_blue_wm = has_blue_rfid_watermark(&t0_img);
+        let t0_pass = run_ppocr_pass(&ocr, &t0_img);
+        let mut t0_complete = false;
+        let mut t0_has_sticker_cue = false;
+        if let Some(ref p0) = t0_pass {
+            base_text = p0.text.clone();
+            let parsed0 = parse_sticker_text(&p0.text);
+            t0_has_sticker_cue = is_strong_sticker(&parsed0)
+                || parsed0.anchor_hits >= 1
+                || !parsed0.acq_dates.is_empty()
+                || !parsed0.class_nos_fuzzy.is_empty();
+            t0_complete = consider(&mut best, p0.text.clone(), 0, false, 0.55);
+            if t0_complete && !has_blue_wm && p0.avg_conf >= 0.90 {
+                return best.map(|(_, o)| o);
+            }
+        }
+        if has_blue_wm {
+            let clean_t0 = dewatermark_blue_rfid(&t0_img);
+            if let Some(bp) = run_ppocr_pass(&ocr, &clean_t0) {
+                let merged = match &t0_pass {
+                    Some(p0) => merge_ocr_passes(&bp, p0),
+                    None => bp,
+                };
+                base_text = merged.text.clone();
+                if consider(&mut best, merged.text, 0, false, 0.55) {
+                    return best.map(|(_, o)| o);
+                }
+            }
+        } else if t0_has_sticker_cue && (!t0_complete || t0_pass.as_ref().is_some_and(|p| p.avg_conf < 0.90)) {
+            let enh_t0 = enhance_for_ocr(&t0_img);
+            if let Some(ep) = run_ppocr_pass(&ocr, &enh_t0) {
+                let merged = match &t0_pass {
+                    Some(p0) => merge_ocr_passes(p0, &ep),
+                    None => ep,
+                };
+                base_text = merged.text.clone();
+                if consider(&mut best, merged.text.clone(), 0, false, 0.55) {
+                    return best.map(|(_, o)| o);
+                }
+            }
+        }
+        if best.as_ref().is_some_and(|((complete, _, _), _)| *complete) {
+            return best.map(|(_, o)| o);
+        }
+
+        // Tier 1: 원본 고해상도 밝은 직사각형 RFID 스티커 ROI 탐지 → 회전 + 보완 뷰 융합
+        let rois = detect_sticker_rois(img, 6);
+        for roi in &rois {
+            let crop_plain = crop_roi_plain(img, roi);
+            let angles: &[u16] = if crop_plain.height() as f32 > crop_plain.width() as f32 * 1.15 {
+                &[90, 270, 0]
+            } else {
+                &[0, 180]
+            };
+            for &deg in angles {
+                let rot_plain = rotate_deg(&crop_plain, deg);
+                let mut roi_pass = run_ppocr_pass(&ocr, &rot_plain);
+                let plain_parsed = roi_pass.as_ref().map(|p| parse_sticker_text(&p.text));
+                let plain_rich = plain_parsed.as_ref().is_some_and(|p| {
+                    !p.class_nos_8_8.is_empty()
+                        && !p.acq_dates.is_empty()
+                        && !p.room_numbers.is_empty()
+                });
+                let has_wm = has_blue_rfid_watermark(&rot_plain);
+                let plain_has_cue = plain_parsed.as_ref().is_some_and(|p| {
+                    is_strong_sticker(p) || p.anchor_hits >= 1 || !p.acq_dates.is_empty()
+                });
+                if has_wm {
+                    let clean_rot = dewatermark_blue_rfid(&rot_plain);
+                    if let Some(bp) = run_ppocr_pass(&ocr, &clean_rot) {
+                        roi_pass = Some(match roi_pass {
+                            Some(rp) => merge_ocr_passes(&bp, &rp),
+                            None => bp,
+                        });
+                    }
+                } else if !plain_rich
+                    && (plain_has_cue
+                        || roi_pass.is_none()
+                        || roi_pass.as_ref().is_some_and(|p| p.avg_conf < 0.88))
+                {
+                    let rot_enh = enhance_for_ocr(&rot_plain);
+                    if let Some(ep) = run_ppocr_pass(&ocr, &rot_enh) {
+                        roi_pass = Some(match roi_pass {
+                            Some(rp) => merge_ocr_passes(&ep, &rp),
+                            None => ep,
+                        });
+                    }
+                }
+                if let Some(rp) = roi_pass {
+                    if consider(&mut best, rp.text, deg, true, roi.area_ratio) {
+                        if let Some((_, mut out)) = best {
+                            if !base_text.is_empty() {
+                                out.text = merge_extra_lines(&out.text, &base_text);
+                                out.parsed = parse_sticker_text(&out.text);
+                            }
+                            return Some(out);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tier 2: 전체 프레임 90°/270°/180° 회전 폴백
+        let need_rot_fallback = best
+            .as_ref()
+            .map(|(_, o)| !is_strong_sticker(&o.parsed))
+            .unwrap_or(true);
+        if need_rot_fallback {
+            let t2_base = cap_long_edge(img, 1440);
+            for deg in [90u16, 270u16, 180u16] {
+                let rot = rotate_deg(&t2_base, deg);
+                if let Some(tp) = run_ppocr_pass(&ocr, &rot) {
+                    if consider(&mut best, tp.text, deg, false, 0.35) {
+                        break;
+                    }
+                    if best
+                        .as_ref()
+                        .is_some_and(|(_, o)| is_strong_sticker(&o.parsed))
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        best.map(|(_, mut out)| {
+            if !base_text.is_empty() && out.used_roi_crop {
+                out.text = merge_extra_lines(&out.text, &base_text);
+                out.parsed = parse_sticker_text(&out.text);
+            }
+            out
+        })
     }
 }
 
@@ -489,11 +815,8 @@ impl OcrEngine for OnnxOcrEngine {
         }
     }
 
-    /// 3단계 조기종료 고해상도 OCR 파이프라인:
-    /// - Tier 0: 원본 고해상도 QR + 정방향(0°) PP-OCRv5 (근접 정방향 스티커 즉시 종료)
-    /// - Tier 1: 원본 고해상도 밝은 스티커 ROI 크롭 + 종횡비 기반 회전(세로 스티커 → 90°/270° 우선)
-    /// - Tier 2: 전체 프레임 90°/270°/180° 회전 폴백 (ROI가 놓친 회전 사진 구제)
-    fn recognize_image(&self, _path: &Path, img: &DynamicImage) -> Option<OcrOutcome> {
+    /// 3단계 조기종료 고해상도 OCR 파이프라인 (+ 2단계 AutoHybrid 자동 승격 지원).
+    fn recognize_image(&self, path: &Path, img: &DynamicImage) -> Option<OcrOutcome> {
         // Tier 0-a: 고해상도 QR 우선
         let qr_texts = decode_qr_texts_from_image(img);
         if !qr_texts.is_empty() {
@@ -510,182 +833,64 @@ impl OcrEngine for OnnxOcrEngine {
         }
 
         let ocr = self.shared_ocr().ok()?;
-        // 우선순위 키: (complete_sticker, strong_sticker, quality) 순으로 비교해
-        // 완전한 스티커 판독이 잡음 많은 배경 텍스트에 덮이거나 버려지지 않도록 보장한다.
-        let mut best: Option<((bool, bool, usize), OcrOutcome)> = None;
-        let mut base_text = String::new();
+        let first = self.recognize_image_with_session(ocr, img);
 
-        let consider = |best: &mut Option<((bool, bool, usize), OcrOutcome)>,
-                        text: String,
-                        deg: u16,
-                        used_roi: bool,
-                        area_ratio: f32|
-         -> bool {
-            let parsed = parse_sticker_text(&text);
-            let q = sticker_text_quality(&parsed, &text);
-            let complete = is_complete_sticker(&parsed);
-            let strong = is_strong_sticker(&parsed);
-            let rank = (complete, strong, q);
-            if best.as_ref().is_none_or(|(br, _)| rank > *br) {
-                *best = Some((
-                    rank,
-                    OcrOutcome {
-                        text,
-                        has_qr: false,
-                        used_rotation_deg: deg,
-                        used_roi_crop: used_roi,
-                        sticker_area_ratio: area_ratio,
-                        parsed,
-                    },
-                ));
-            }
-            complete
-        };
-
-        // Tier 0-b: 정방향(0°) 고해상도(최대 1920px) 1차 추론 + 보완 화질 보정(블루 워터마크 제거 또는 CLAHE+언샤프) 신뢰도 융합
-        let t0_img = cap_long_edge(img, 1920);
-        let has_blue_wm = has_blue_rfid_watermark(&t0_img);
-        let t0_pass = run_ppocr_pass(&ocr, &t0_img);
-        let mut t0_complete = false;
-        let mut t0_has_sticker_cue = false;
-        if let Some(ref p0) = t0_pass {
-            base_text = p0.text.clone();
-            let parsed0 = parse_sticker_text(&p0.text);
-            t0_has_sticker_cue = is_strong_sticker(&parsed0)
-                || parsed0.anchor_hits >= 1
-                || !parsed0.acq_dates.is_empty()
-                || !parsed0.class_nos_fuzzy.is_empty();
-            t0_complete = consider(&mut best, p0.text.clone(), 0, false, 0.55);
-            if t0_complete && !has_blue_wm && p0.avg_conf >= 0.90 {
-                return best.map(|(_, o)| o);
-            }
-        }
-        if has_blue_wm {
-            let clean_t0 = dewatermark_blue_rfid(&t0_img);
-            if let Some(bp) = run_ppocr_pass(&ocr, &clean_t0) {
-                let merged = match &t0_pass {
-                    Some(p0) => merge_ocr_passes(&bp, p0),
-                    None => bp,
-                };
-                base_text = merged.text.clone();
-                if consider(&mut best, merged.text, 0, false, 0.55) {
-                    return best.map(|(_, o)| o);
-                }
-            }
-        } else if t0_has_sticker_cue && (!t0_complete || t0_pass.as_ref().is_some_and(|p| p.avg_conf < 0.90)) {
-            // 파란 워터마크가 없어도 근접 스티커의 반사광·저대비·표선 오인식을 줄이기 위해
-            // CLAHE + 언샤프 보정본으로 2차 추론 후 CTC 신뢰도 기반으로 융합한다.
-            let enh_t0 = enhance_for_ocr(&t0_img);
-            if let Some(ep) = run_ppocr_pass(&ocr, &enh_t0) {
-                let merged = match &t0_pass {
-                    Some(p0) => merge_ocr_passes(p0, &ep),
-                    None => ep,
-                };
-                base_text = merged.text.clone();
-                if consider(&mut best, merged.text.clone(), 0, false, 0.55) {
-                    return best.map(|(_, o)| o);
-                }
-            }
-        }
-        if best.as_ref().is_some_and(|((complete, _, _), _)| *complete) {
-            return best.map(|(_, o)| o);
-        }
-
-        // Tier 1: 원본 고해상도에서 밝은 직사각형 RFID 스티커 ROI 탐지 → 640px+ CatmullRom 확대 + 원색/CLAHE 이중 뷰 신뢰도 융합
-        let rois = detect_sticker_rois(img, 6);
-        for roi in &rois {
-            let crop_plain = crop_roi_plain(img, roi);
-            let angles: &[u16] = if crop_plain.height() as f32 > crop_plain.width() as f32 * 1.15 {
-                // 세로로 길게 찍힌 스티커(90° 회전 촬영)는 90° CW → 270° CW → 0° 순으로 판독
-                &[90, 270, 0]
-            } else {
-                &[0, 180]
-            };
-            for &deg in angles {
-                let rot_plain = rotate_deg(&crop_plain, deg);
-                let mut roi_pass = run_ppocr_pass(&ocr, &rot_plain);
-                let plain_parsed = roi_pass.as_ref().map(|p| parse_sticker_text(&p.text));
-                let plain_rich = plain_parsed.as_ref().is_some_and(|p| {
-                    !p.class_nos_8_8.is_empty()
-                        && !p.acq_dates.is_empty()
-                        && !p.room_numbers.is_empty()
-                });
-                let has_wm = has_blue_rfid_watermark(&rot_plain);
-                // 원색 크롭에서 스티커 신호가 잡혔으나 필드(8-8·날짜·호수)가 비었거나 신뢰도가 낮으면
-                // 보완 뷰(파란 워터마크 제거 또는 CLAHE+언샤프)를 병행해 신뢰도 기반으로 융합한다.
-                let plain_has_cue = plain_parsed.as_ref().is_some_and(|p| {
-                    is_strong_sticker(p) || p.anchor_hits >= 1 || !p.acq_dates.is_empty()
-                });
-                if has_wm {
-                    let clean_rot = dewatermark_blue_rfid(&rot_plain);
-                    if let Some(bp) = run_ppocr_pass(&ocr, &clean_rot) {
-                        roi_pass = Some(match roi_pass {
-                            Some(rp) => merge_ocr_passes(&bp, &rp),
-                            None => bp,
-                        });
-                    }
-                } else if !plain_rich
-                    && (plain_has_cue
-                        || roi_pass.is_none()
-                        || roi_pass.as_ref().is_some_and(|p| p.avg_conf < 0.88))
-                {
-                    let rot_enh = enhance_for_ocr(&rot_plain);
-                    if let Some(ep) = run_ppocr_pass(&ocr, &rot_enh) {
-                        roi_pass = Some(match roi_pass {
-                            Some(rp) => merge_ocr_passes(&ep, &rp),
-                            None => ep,
-                        });
-                    }
-                }
-                if let Some(rp) = roi_pass {
-                    if consider(&mut best, rp.text, deg, true, roi.area_ratio) {
-                        if let Some((_, mut out)) = best {
-                            if !base_text.is_empty() {
-                                out.text = merge_extra_lines(&out.text, &base_text);
-                                out.parsed = parse_sticker_text(&out.text);
-                            }
-                            return Some(out);
+        // AutoHybrid 모드에서 1차(small_det) 판독이 불완전하면 즉시 고정밀(medium_det)로 승격
+        if get_ocr_mode() == OcrMode::AutoHybrid && self.has_dual_det_models() {
+            let need_acc = first
+                .as_ref()
+                .map(|o| !is_complete_sticker(&o.parsed))
+                .unwrap_or(true);
+            if need_acc {
+                if let Some(acc) = self.recognize_image_accurate(path, img) {
+                    let take_acc = match &first {
+                        None => true,
+                        Some(f) => {
+                            let r1 = (is_complete_sticker(&f.parsed), is_strong_sticker(&f.parsed), sticker_text_quality(&f.parsed, &f.text));
+                            let r2 = (is_complete_sticker(&acc.parsed), is_strong_sticker(&acc.parsed), sticker_text_quality(&acc.parsed, &acc.text));
+                            r2 >= r1
                         }
+                    };
+                    if take_acc {
+                        return Some(acc);
                     }
                 }
             }
         }
+        first
+    }
 
-        // Tier 2: 아직 스티커 핵심 신호가 없으면 전체 프레임 90°/270°/180° 회전 폴백
-        // (EXIF 방향이 누락된 90° 회전 근접 스티커는 0° det·ROI가 모두 비어도 여기서 구제한다.)
-        let need_rot_fallback = best
-            .as_ref()
-            .map(|(_, o)| !is_strong_sticker(&o.parsed))
-            .unwrap_or(true);
-        if need_rot_fallback {
-            let t2_base = cap_long_edge(img, 1440);
-            for deg in [90u16, 270u16, 180u16] {
-                let rot = rotate_deg(&t2_base, deg);
-                if let Some(tp) = run_ppocr_pass(&ocr, &rot) {
-                    if consider(&mut best, tp.text, deg, false, 0.35) {
-                        break;
-                    }
-                    if best
-                        .as_ref()
-                        .is_some_and(|(_, o)| is_strong_sticker(&o.parsed))
-                    {
-                        break;
-                    }
-                }
-            }
+    fn supports_accurate_retry(&self) -> bool {
+        get_ocr_mode() == OcrMode::AutoHybrid && self.has_dual_det_models()
+    }
+
+    fn recognize_image_accurate(&self, _path: &Path, img: &DynamicImage) -> Option<OcrOutcome> {
+        let acc_det = self.accurate_det_model_path();
+        if acc_det == self.det_model_path() {
+            return None;
         }
-
-        best.map(|(_, mut out)| {
-            if !base_text.is_empty() && out.used_roi_crop {
-                out.text = merge_extra_lines(&out.text, &base_text);
-                out.parsed = parse_sticker_text(&out.text);
-            }
-            out
-        })
+        let ocr = self.shared_ocr_for(&acc_det).ok()?;
+        self.recognize_image_with_session(ocr, img)
     }
 
     fn name(&self) -> &str {
-        if self.models_dir.join(PPOCR_SERVER_DET_FILE).exists() {
+        let det = self.det_model_path();
+        let rec = self.rec_model_path();
+        let det_name = det.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let rec_name = rec.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if get_ocr_mode() == OcrMode::AutoHybrid && self.has_dual_det_models() && rec_name == PPOCR_REC_FILE {
+            "PP-OCRv6 2단계 자동(small→medium_det) + PP-OCRv5 한글rec ONNX+QR"
+        } else if det_name == PPOCRV6_MEDIUM_DET_FILE && rec_name == PPOCR_REC_FILE {
+            "PP-OCRv6 medium_det + PP-OCRv5 한글rec ONNX+QR (고정밀)"
+        } else if det_name == PPOCRV6_SMALL_DET_FILE && rec_name == PPOCR_REC_FILE {
+            "PP-OCRv6 small_det + PP-OCRv5 한글rec ONNX+QR (고속)"
+        } else if rec_name == PPOCRV6_KOREAN_REC_FILE {
+            if det_name == PPOCRV6_MEDIUM_DET_FILE {
+                "PP-OCRv6 고정밀(medium_det+korean-v6-small-rec) ONNX+QR"
+            } else {
+                "PP-OCRv6 한국어(small_det+korean-v6-small-rec) ONNX+QR"
+            }
+        } else if det_name == PPOCR_SERVER_DET_FILE {
             "PP-OCRv5 고정밀 서버det+한글rec ONNX+QR"
         } else {
             "PP-OCRv5 ONNX(한글·표최적화)+QR"
@@ -694,27 +899,44 @@ impl OcrEngine for OnnxOcrEngine {
     fn status_note(&self) -> String {
         if !self.is_available() {
             return format!(
-                "PP-OCRv5 ONNX 모델 없음 ({}) — QR 판독만 사용, 나머지는 검수 큐로 분류됩니다. scripts/download_models.ps1 로 모델을 받을 수 있습니다",
+                "PP-OCRv6/v5 한국어 ONNX 모델 없음 ({}) — QR 판독만 사용, 나머지는 검수 큐로 분류됩니다. scripts/download_models.ps1 로 모델을 받을 수 있습니다",
                 self.models_dir.display()
             );
         }
-        let det_kind = if self.models_dir.join(PPOCR_SERVER_DET_FILE).exists() {
-            "server_det(고정밀)"
+        let det_name = self
+            .det_model_path()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        let rec_name = self
+            .rec_model_path()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        let mut extras = Vec::new();
+        if self.doc_ori_path().is_some() {
+            extras.push("doc_ori");
+        }
+        if self.uvdoc_path().is_some() {
+            extras.push("uvdoc");
+        }
+        if self.textline_ori_path().is_some() {
+            extras.push("textline_ori");
+        }
+        let extra_note = if extras.is_empty() {
+            String::new()
         } else {
-            "mobile_det"
-        };
-        let ori_note = if self.textline_ori_path().is_some() {
-            "+textline_ori"
-        } else {
-            ""
+            format!("+{}", extras.join("+"))
         };
         match self.shared_ocr() {
             Ok(_) => format!(
-                "PP-OCRv5 ONNX({det_kind}+한글 rec{ori_note}, 표·기울기·CLAHE 보정) 사용 중 — 모델: {}",
+                "ONNX OCR 활성 ({det_name} + {rec_name}{extra_note}, 표·기울기·CLAHE 보정) — 모델: {}",
                 self.models_dir.display()
             ),
             Err(e) => format!(
-                "PP-OCRv5 ONNX 모델 로드 실패 ({}) — QR 판독으로 폴백합니다: {}",
+                "ONNX OCR 모델 로드 실패 ({}) — QR 판독으로 폴백합니다: {}",
                 self.models_dir.display(),
                 e
             ),
@@ -723,8 +945,7 @@ impl OcrEngine for OnnxOcrEngine {
 }
 
 /// 기본 엔진 선택: models/ 에 ONNX 3종이 있으면 OnnxOcrEngine, 아니면 QrOcrEngine.
-/// 앱1(standalone)·앱2(server/web)·CLI가 모두 이 함수를 공유하므로 한 번의
-/// 연결로 두 앱 모두에서 OCR이 동작한다.
+/// `school-server`와 `school-web`이 이 함수를 공유한다.
 pub fn default_engine() -> Box<dyn OcrEngine> {
     let engine = OnnxOcrEngine::new(OnnxOcrEngine::default_dir());
     if engine.is_available() {
@@ -819,6 +1040,7 @@ pub struct BatchReport {
     pub counts: BatchCounts,
     pub review: Vec<ReviewItem>,
     pub engine_note: String,
+    pub cancelled: bool,
 }
 
 /// 내장 AI(QR + PP-OCRv5 + 구조화 파싱) 결과로 스티커 사진 vs 일반(비-스티커) 사진을 판별한다.
@@ -915,12 +1137,11 @@ pub fn analyze_image_bytes(
     threshold: f64,
 ) -> CoreResult<AnalyzedPhoto> {
     let dec = decode_oriented_bytes(image_bytes)?;
-    let ocr_outcome = engine.recognize_image(Path::new(file_name), &dec.image);
-    let (candidates, auto_match) = match &ocr_outcome {
+    let mut ocr_outcome = engine.recognize_image(Path::new(file_name), &dec.image);
+    let eval_match = |oc: &Option<OcrOutcome>| match oc {
         Some(o) if !o.text.trim().is_empty() => {
             let cands_ref = find_candidates_with_context(assets, &o.text, 8, active_location);
-            let auto = select_auto_match(&cands_ref, threshold)
-                .map(|(a, s)| (a.clone(), s));
+            let auto = select_auto_match(&cands_ref, threshold).map(|(a, s)| (a.clone(), s));
             let cands: Vec<(Asset, f64)> = cands_ref
                 .into_iter()
                 .map(|(a, s)| (a.clone(), s))
@@ -929,9 +1150,35 @@ pub fn analyze_image_bytes(
         }
         _ => (Vec::new(), None),
     };
-    let top_score = candidates.first().map(|(_, s)| *s).unwrap_or(0.0);
-    let (is_sticker, photo_kind, suggested_role, classification_reason) =
+    let (mut candidates, mut auto_match) = eval_match(&ocr_outcome);
+    let mut top_score = candidates.first().map(|(_, s)| *s).unwrap_or(0.0);
+    let (mut is_sticker, mut photo_kind, mut suggested_role, mut classification_reason) =
         classify_photo_by_ai(ocr_outcome.as_ref(), top_score, file_name);
+
+    // 2단계 하이브리드 자동 승격: 고속 1차 판독에서 스티커는 맞으나 자동 확정(유일성 마진)에 미달한 경우
+    // 고정밀 검출기(medium_det)로 1회 자동 재시도한다.
+    if auto_match.is_none()
+        && is_sticker
+        && engine.supports_accurate_retry()
+        && !ocr_outcome.as_ref().is_some_and(|o| o.has_qr)
+    {
+        if let Some(acc_oc) = engine.recognize_image_accurate(Path::new(file_name), &dec.image) {
+            let (acc_cands, acc_auto) = eval_match(&Some(acc_oc.clone()));
+            let acc_top = acc_cands.first().map(|(_, s)| *s).unwrap_or(0.0);
+            if acc_auto.is_some() || acc_top > top_score {
+                ocr_outcome = Some(acc_oc);
+                candidates = acc_cands;
+                auto_match = acc_auto;
+                top_score = acc_top;
+                let (st2, pk2, rl2, rs2) =
+                    classify_photo_by_ai(ocr_outcome.as_ref(), top_score, file_name);
+                is_sticker = st2;
+                photo_kind = pk2;
+                suggested_role = rl2;
+                classification_reason = rs2;
+            }
+        }
+    }
     // 비-스티커 사진은 자동 매칭을 금지하고 반드시 수동 검수로 보낸다.
     let auto_match = if is_sticker { auto_match } else { None };
     let processed = encode_for_storage(&dec.image, dec.exif)?;
@@ -955,8 +1202,20 @@ pub fn process_folder<F: FnMut(&str, f64, &BatchCounts)>(
     engine: &dyn OcrEngine,
     progress: F,
 ) -> CoreResult<BatchReport> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    process_folder_cancellable(db, dir, engine, &cancel, progress)
+}
+
+/// 취소 플래그 지원 폴더 일괄 처리.
+pub fn process_folder_cancellable<F: FnMut(&str, f64, &BatchCounts)>(
+    db: &Db,
+    dir: &Path,
+    engine: &dyn OcrEngine,
+    cancel: &std::sync::atomic::AtomicBool,
+    progress: F,
+) -> CoreResult<BatchReport> {
     let files = scan_folder(dir);
-    process_photo_files(db, &files, engine, progress)
+    process_photo_files_cancellable(db, &files, engine, cancel, progress)
 }
 
 /// 선택된 사진 파일 목록 일괄 처리 (폴더 스캔·다중 파일 선택 공용).
@@ -964,6 +1223,18 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
     db: &Db,
     files: &[PhotoFile],
     engine: &dyn OcrEngine,
+    progress: F,
+) -> CoreResult<BatchReport> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    process_photo_files_cancellable(db, files, engine, &cancel, progress)
+}
+
+/// 취소 플래그 지원 사진 파일 일괄 처리.
+pub fn process_photo_files_cancellable<F: FnMut(&str, f64, &BatchCounts)>(
+    db: &Db,
+    files: &[PhotoFile],
+    engine: &dyn OcrEngine,
+    cancel: &std::sync::atomic::AtomicBool,
     mut progress: F,
 ) -> CoreResult<BatchReport> {
     let clusters = cluster_by_time(files, 12);
@@ -976,8 +1247,13 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
     let mut review: Vec<ReviewItem> = Vec::new();
     let total_steps = files.len().max(1) as f64;
     let mut done_files = 0usize;
+    let mut cancelled = false;
 
     for cluster in &clusters {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            cancelled = true;
+            break;
+        }
         // 군집 내 고해상도 1회 디코딩 + AI 스티커/비-스티커 판별 + 다중 스티커 경계 분할
         struct PhotoEval {
             file: PhotoFile,
@@ -993,6 +1269,10 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
 
         let mut evals: Vec<PhotoEval> = Vec::with_capacity(cluster.len());
         for f in cluster {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                cancelled = true;
+                break;
+            }
             let fname_kind = classify_by_filename(&f.file_name);
             let mut processed_opt = None;
             let mut text_opt = None;
@@ -1004,7 +1284,7 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
             let mut final_reason = "이미지 읽기 실패".to_string();
 
             if let Ok(dec) = decode_oriented_file(&f.path) {
-                let outcome = if fname_kind == PhotoKind::Damage {
+                let mut outcome = if fname_kind == PhotoKind::Damage {
                     None
                 } else {
                     engine.recognize_image(&f.path, &dec.image)
@@ -1012,23 +1292,61 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
                 if let Some(ref o) = outcome {
                     if !o.text.trim().is_empty() {
                         counts.recognized += 1;
-                        let cands = find_candidates(&assets, &o.text, 5);
-                        let top_score = cands.first().map(|(_, s)| *s).unwrap_or(0.0);
-                        let (st, pk, rl, rs) = classify_photo_by_ai(Some(o), top_score, &f.file_name);
+                        let mut cands = find_candidates(&assets, &o.text, 5);
+                        let mut top_score = cands.first().map(|(_, s)| *s).unwrap_or(0.0);
+                        let (mut st, mut pk, mut rl, mut rs) =
+                            classify_photo_by_ai(Some(o), top_score, &f.file_name);
+                        let mut matched = if st {
+                            select_auto_match(&cands, AUTO_MATCH_THRESHOLD)
+                                .map(|(a, s)| (a.asset_manage_no.clone(), s))
+                        } else {
+                            None
+                        };
+
+                        // 2단계 하이브리드 승격: small_det 1차에서 자동 확정 실패한 스티커만 medium_det 재시도
+                        if matched.is_none()
+                            && st
+                            && engine.supports_accurate_retry()
+                            && !o.has_qr
+                            && !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                        {
+                            if let Some(acc_oc) =
+                                engine.recognize_image_accurate(&f.path, &dec.image)
+                            {
+                                let acc_cands = find_candidates(&assets, &acc_oc.text, 5);
+                                let acc_top = acc_cands.first().map(|(_, s)| *s).unwrap_or(0.0);
+                                let (st2, pk2, rl2, rs2) =
+                                    classify_photo_by_ai(Some(&acc_oc), acc_top, &f.file_name);
+                                let acc_matched = if st2 {
+                                    select_auto_match(&acc_cands, AUTO_MATCH_THRESHOLD)
+                                        .map(|(a, s)| (a.asset_manage_no.clone(), s))
+                                } else {
+                                    None
+                                };
+                                if acc_matched.is_some() || acc_top > top_score {
+                                    cands = acc_cands;
+                                    top_score = acc_top;
+                                    st = st2;
+                                    pk = pk2;
+                                    rl = rl2;
+                                    rs = rs2;
+                                    matched = acc_matched;
+                                    outcome = Some(acc_oc);
+                                }
+                            }
+                        }
+
                         is_sticker = st;
                         final_kind = pk;
                         final_role = rl;
                         final_reason = rs;
-                        if is_sticker {
-                            if let Some((asset, score)) = select_auto_match(&cands, AUTO_MATCH_THRESHOLD) {
-                                auto_match = Some((asset.asset_manage_no.clone(), score));
-                            }
-                        }
+                        auto_match = matched;
+                        let _ = top_score;
                         top_cands = cands
                             .iter()
                             .map(|(a, s)| (a.asset_manage_no.clone(), a.item_name.clone(), *s))
                             .collect();
-                        text_opt = Some(o.text.clone());
+                        text_opt = outcome.as_ref().map(|x| x.text.clone());
                     } else {
                         let (st, pk, rl, rs) = classify_photo_by_ai(None, 0.0, &f.file_name);
                         is_sticker = st;
@@ -1062,6 +1380,9 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
                 (done_files as f64 / total_steps).min(1.0),
                 &counts,
             );
+        }
+        if evals.is_empty() {
+            break;
         }
 
         // 같은 시간 군집 안에서 서로 다른 물품 스티커(자동 매칭 ID 또는 스티커 최상위 후보가 다름)가 나오면
@@ -1223,12 +1544,21 @@ pub fn process_photo_files<F: FnMut(&str, f64, &BatchCounts)>(
         }
         counts.review_needed = review.len();
     }
-    progress("완료", 1.0, &counts);
+    progress(
+        if cancelled { "중단됨" } else { "완료" },
+        if cancelled {
+            (done_files as f64 / total_steps).min(1.0)
+        } else {
+            1.0
+        },
+        &counts,
+    );
 
     Ok(BatchReport {
         counts,
         review,
         engine_note: engine.status_note(),
+        cancelled,
     })
 }
 

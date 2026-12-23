@@ -1,24 +1,25 @@
-//! 결과 엑셀(.xlsx) 출력 (앱1 4탭). rust_xlsxwriter 사용.
+//! 결과 엑셀(.xlsx) 출력. rust_xlsxwriter 사용.
 
 use crate::db::Db;
 use crate::error::{CoreError, CoreResult};
-use crate::hwpx::{collect_rows, HwpxMode};
+use crate::hwpx::{collect_rows_filtered, HwpxMode};
 use rust_xlsxwriter::{Format, Workbook};
 use std::path::Path;
 
-pub fn export_result_xlsx_bytes(
+pub fn export_result_xlsx_bytes_filtered(
     db: &Db,
     mode: &HwpxMode,
     photo_only: bool,
+    workers: Option<&[String]>,
+    asset_nos: Option<&[String]>,
 ) -> CoreResult<(usize, Vec<u8>)> {
-    let rows = collect_rows(db, mode, false)?;
-    let nos: Vec<String> = rows.iter().map(|r| r.asset.asset_manage_no.clone()).collect();
+    let filtered = collect_rows_filtered(db, mode, photo_only, workers, asset_nos)?;
+    let nos: Vec<String> = filtered
+        .iter()
+        .map(|r| r.asset.asset_manage_no.clone())
+        .collect();
     let counts = db.photo_counts_for(&nos)?;
     let workers_map = db.asset_workers_for(&nos)?;
-    let filtered: Vec<_> = rows
-        .into_iter()
-        .filter(|r| !photo_only || counts.get(&r.asset.asset_manage_no).copied().unwrap_or(0) > 0)
-        .collect();
 
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
@@ -36,6 +37,8 @@ pub fn export_result_xlsx_bytes(
         "취득금액",
         "수량",
         "단가",
+        "실번호",
+        "실명",
         "보관장소(대장)",
         "확인장소",
         "운용부서",
@@ -58,6 +61,8 @@ pub fn export_result_xlsx_bytes(
             .map(|v| v.join(", "))
             .unwrap_or_default();
         let chk = a.disposal_check_on(today);
+        let disp_loc = a.display_location();
+        let disp_act = a.display_actual_location();
         let cells: Vec<crate::export::Cell> = vec![
             Cell::S(&a.asset_manage_no),
             Cell::S(&a.asset_class_no),
@@ -70,8 +75,10 @@ pub fn export_result_xlsx_bytes(
             Cell::N(a.acq_price as f64),
             Cell::N(a.qty as f64),
             Cell::N(a.unit_price as f64),
-            Cell::S(&a.location),
-            Cell::S(&a.actual_location),
+            Cell::S(&a.room_no),
+            Cell::S(&a.room_name),
+            Cell::S(&disp_loc),
+            Cell::S(&disp_act),
             Cell::S(&a.dept_name),
             Cell::S(&a.status),
             Cell::S(&a.remark),
@@ -90,6 +97,14 @@ pub fn export_result_xlsx_bytes(
         .save_to_buffer()
         .map_err(|e| CoreError::Io(e.to_string()))?;
     Ok((filtered.len(), buf))
+}
+
+pub fn export_result_xlsx_bytes(
+    db: &Db,
+    mode: &HwpxMode,
+    photo_only: bool,
+) -> CoreResult<(usize, Vec<u8>)> {
+    export_result_xlsx_bytes_filtered(db, mode, photo_only, None, None)
 }
 
 pub fn export_result_xlsx(

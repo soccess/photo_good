@@ -7,13 +7,13 @@
 
 | 항목 | 상태 |
 |---|---|
-| 워크스페이스 빌드 | ✅ `cargo build --release --workspace` 성공 (`school-standalone`, `school-server`, `school-cli`) |
+| 워크스페이스 빌드 | ✅ `school-server` 단일 앱 구성 (`school-standalone`, `school-cli` 제거 완료) |
 | 공통 코어 (`school-core`) | ✅ SQLite 스키마·upsert·검색(초성·유의어·선택적 ONNX 임베딩)·이미지 처리·QR/OCR·HWPX 생성·결과 엑셀 |
-| 앱 1 단독 매칭기 (Slint 4탭) | ✅ 빌드 성공. `StandardListView` + 읽기전용 포커스 필드(NVDA·내레이터 스크린리더 접근성), 실제장소·불용사유 편집, 2탭 폴더/다중 파일 직접 선택 AI 일괄 분석, 검수 사진 미리보기, 비동기 엑셀/HWPX 출력 반영 |
-| 앱 2 서버 호스트 (Slint) | ✅ 빌드 성공. Tailscale 모드 `127.0.0.1` 전용 바인딩, `LocalOnly` LAN QR 분기, 비동기 터널 제어, `StandardListView` 로그 접근성 반영 |
-| 앱 2 Tailscale 웹앱 클라이언트 | ✅ **교사명만 입력 로그인 + 관리자(`admin`/`123admin`) 로그인**, 상단 헤더 상시 **사진 업로드**·**계정 변경** 버튼, **`POST /api/batch/analyze` 다중 사진 일괄 업로드 + 내장 AI 스티커/비-스티커 자동분류 + 타교사 중복작업 보호**, **웹 HWPX 불용결정조서·엑셀(.xlsx) 생성·다운로드**, 교사별 필터·타교사 경고·`409 Conflict` 방지 |
-| 데스크톱 클라이언트 (`apps/client`) | 🗑️ **제거 완료** — Tailscale 웹앱 + 서버단 제어 구조로 일원화 |
-| CLI (`school-cli`) | ✅ 전 명령(`init-db`/`stats`/`search`/`suggest`/`attach`/`scan`/`ocr`/`hwpx`/`export-xlsx`/`serve`/`status`) 반영 |
+| 단독 매칭기 (`apps/standalone`) | 🗑️ **제거 완료** — 엑셀→DB 동기화 기능을 `school-server`로 이관 |
+| 서버 호스트 (`school-server`, Slint) | ✅ 엑셀(`.xlsx/.xls`) 선택→DB 생성/병합 동기화, 로컬/LAN(`0.0.0.0:포트`) HTTP 전용(Tailscale 제거 완료), LAN/127.0.0.1 접속 QR, `StandardListView` 로그 접근성 반영 |
+| 내장 웹앱 클라이언트 | ✅ **교사명만 입력 로그인 + 관리자(`admin`/`123admin`) 로그인**, 상단 헤더 상시 **사진 업로드**·**계정 변경** 버튼, **`POST /api/batch/analyze` 다중 사진 일괄 업로드 + 내장 AI 스티커/비-스티커 자동분류 + 타교사 중복작업 보호**, **웹 HWPX 불용결정조서·엑셀(.xlsx) 생성·다운로드**, 교사별 필터·타교사 경고·`409 Conflict` 방지 |
+| 데스크톱 클라이언트 (`apps/client`) | 🗑️ **제거 완료** |
+| CLI (`apps/cli`) | 🗑️ **제거 완료** |
 | GitHub Pages | 🗑️ **제거 완료** — `.github/workflows/pages.yml`, `index.html`, 구 HTML 산출물, `build/`(JS), `배포안내.md` 삭제. GitHub 저장소 설정에서 Pages가 아직 켜져 있으면 Settings → Pages에서 비활성화 필요 (저장소 파일로는 끌 수 없음) |
 | PP-OCRv5 ONNX + 표·기울기·CLAHE·광학혼동 고도화 | ✅ **연결·고도화 완료** — `oar-ocr` 표/소형라벨 검출 최적화(`limit_side_len=1600`, `unclip_ratio=1.55`, `box_threshold=0.45`, `PerspectiveCubic`, `deskew_threshold=1.5°`, `split_column_gutters`/`split_line_gaps`), 적응형 CLAHE+언샤프 마스킹, 블루 RFID 워터마크 제거, 원색/보정 이중 뷰 CTC 신뢰도 융합, OCR 광학 혼동 가중 편집거리(`6↔8`, `0↔O↔Q`, `4↔6` 등), 선택형 `pp-ocrv5_server_det.onnx` 자동 우선 로드(`-HighAccuracy`). 실제 사진 5장(`assets/example_photo/` + `ex2/`) 검증 완료(유일 대장 물품 **4/4 100% 자동 매칭**, 대장 미등재 호수 1장 동일 품목 5건 96% 정확 추천) |
 
@@ -35,13 +35,11 @@ crates/school-core/         공통 엔진 (앱1·앱2·CLI 공유)
   src/error.rs              공통 에러 타입
   src/export.rs             결과 .xlsx (rust_xlsxwriter)
   tests/e2e.rs              실제 엑셀 2364건 동기화·예취기 3건·HWPX 구조·엑셀 출력 통합 검증
-crates/school-web/          앱2 서버 공용 (Slint 호스트 + CLI serve 공유 라우터)
+crates/school-web/          서버 공용 웹 계층 (`school-server` 내장 라우터)
   src/lib.rs                axum REST API + HttpOnly 쿠키/X-Pin 인증 + ConnectInfo 레이트리밋 + spawn_blocking DB 처리
-  src/netinfo.rs            Tailscale IP/DNS·LAN IP 탐지 및 Serve/Funnel/LocalOnly URL 분기
-  assets/web.html           Tailscale 웹앱 클라이언트 (2대 버튼, <canvas> 리사이즈, 후보 확정+불용사유, 검색·첨부)
-apps/standalone/            앱1 Slint (`StandardListView` 스크린리더 접근성, ui/standalone.slint 4탭 + main.rs)
-apps/server/                앱2 호스트 Slint (Tailscale 전용 127.0.0.1 바인딩·QR·제어·로그, ui/server.slint)
-apps/cli/                   헤드리스 CLI (init-db/stats/search/suggest/attach/scan/ocr/hwpx/export-xlsx/serve/status)
+  src/netinfo.rs            LAN IP 탐지 및 로컬/LAN HTTP URL 생성 (Tailscale 제거됨)
+  assets/web.html           모바일/반응형 웹앱 클라이언트
+apps/server/                서버 호스트 Slint (엑셀→DB 동기화·0.0.0.0 HTTP 바인딩·QR·제어·로그, ui/server.slint)
 assets/                     HWPX 양식 뼈대 + 참고 PDF (구 앱과 동일)
 docs/hwpx-reference/        HWPX 구조 참고자료 (구 build/refs에서 이관)
 물품보유현황(261211).xlsx   입력 원본 엑셀
@@ -183,11 +181,6 @@ school_assets.db            실행 시 생성 (커밋 금지, .gitignore)
 
 ## 7. 현장 사용 요약
 
-1. **앱1 (사무실 PC)**: exe 실행 → 1탭에서 DB 열고 엑셀 동기화 → 2탭에서 사진 폴더
-   지정 후 AI 분석 시작 → 3탭에서 검수 큐(후보 클릭 또는 수동 연결) 확정 →
-   4탭에서 기관명/일자 입력 후 HWPX·결과 엑셀 생성.
-2. **앱2 (현장)**: 서버 PC에서 `school-server.exe` 실행 → DB·PIN 설정 후 시작 →
-   화면의 QR을 스마트폰으로 스캔(또는 Tailscale Serve 주소 접속) →
-   모바일 웹에서 스티커 인식/검색 첨부로 실시간 반영.
-3. 같은 `school_assets.db`를 두 앱이 공유한다. 한쪽이 쓰는 동안 다른 쪽 동시 쓰기는
-   WAL이 완화하지만, 가급적 순서를 구분할 것.
+1. **서버 실행 및 DB 준비**: `school-server.exe` 실행 → `엑셀 파일`에서 `물품보유현황.xlsx`(또는 `.xls`) 선택 후 `DB 동기화` 클릭(`school_assets.db` 자동 생성/병합).
+2. **웹 서버 시작**: 포트·선택적 PIN 설정 후 `서버 시작` → 표시된 로컬/LAN HTTP 주소 또는 QR을 스마트폰·PC 브라우저로 열어 접속.
+3. **실사 및 출력**: 교사명으로 로그인해 일괄/개별 사진 업로드 및 DB 검색·첨부 진행. 관리자(`admin`) 로그인으로 HWPX 불용결정조서 및 결과 엑셀 다운로드.

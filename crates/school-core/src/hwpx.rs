@@ -9,7 +9,7 @@
 
 use crate::db::Db;
 use crate::error::{CoreError, CoreResult};
-use crate::model::{Asset, STATUS_DISPOSAL};
+use crate::model::{parse_room_parts, Asset, STATUS_DISPOSAL};
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -243,11 +243,7 @@ pub fn disposal_values(a: &Asset, meta: &HwpxMeta) -> [String; 15] {
             one_line(&a.status)
         }
     };
-    let room = one_line(if !a.actual_location.trim().is_empty() {
-        &a.actual_location
-    } else {
-        &a.location
-    });
+    let room = one_line(&a.effective_display_location());
     let org_clean = one_line(&meta.org);
     let custodian = match (org_clean.is_empty(), room.is_empty()) {
         (true, _) => room,
@@ -255,6 +251,8 @@ pub fn disposal_values(a: &Asset, meta: &HwpxMeta) -> [String; 15] {
         (false, false) => {
             if room.contains(&org_clean) {
                 room
+            } else if room.contains('(') {
+                format!("{org_clean} {room}")
             } else {
                 format!("{org_clean} ({room})")
             }
@@ -921,38 +919,117 @@ pub fn build_hwpx_bytes(
     Ok(writer.finish()?.into_inner())
 }
 
-/// DB에서 대상 행을 모아 HWPX 행으로 변환한다.
+/// DB에서 조건에 맞는 행을 모아 HWPX 행으로 변환한다.
+/// - `workers`: Some(&[...]) 이면 해당 교사들이 작업한 물품만 포함
+///   (`"__unworked__"`는 미작업, `"__unattributed__"`는 교사명 미기록 기존 작업 포함).
+/// - `asset_nos`: Some(&[...]) 이면 지정된 관리번호 목록에 포함된 물품만 정확히 추출.
 /// 사진 BLOB은 읽지 않는다. `photo_only`는 사진 보유 여부로만 거른다(개수 조회).
-pub fn collect_rows(db: &Db, mode: &HwpxMode, photo_only: bool) -> CoreResult<Vec<HwpxRow>> {
+pub fn collect_rows_filtered(
+    db: &Db,
+    mode: &HwpxMode,
+    photo_only: bool,
+    workers: Option<&[String]>,
+    asset_nos: Option<&[String]>,
+) -> CoreResult<Vec<HwpxRow>> {
     let mut assets = db.all_assets()?;
+
+    if let Some(selected_nos) = asset_nos {
+        let set: std::collections::HashSet<&str> =
+            selected_nos.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        if set.is_empty() {
+            return Ok(Vec::new());
+        }
+        assets.retain(|a| set.contains(a.asset_manage_no.as_str()));
+        return Ok(assets.into_iter().map(|asset| HwpxRow { asset }).collect());
+    }
+
     match mode {
         HwpxMode::Disposal => assets.retain(|a| a.status == "불용대상"),
         HwpxMode::Done => assets.retain(|a| a.status != "미확인"),
         HwpxMode::Unchecked => assets.retain(|a| a.status == "미확인"),
         HwpxMode::Location(loc) => {
             if !loc.is_empty() {
-                assets.retain(|a| a.location == *loc || a.actual_location == *loc)
+                let (q_no, q_name) = parse_room_parts(loc);
+                assets.retain(|a| {
+                    if !q_no.is_empty() && q_name.is_empty() {
+                        a.room_no == q_no
+                            || a.actual_room_no == q_no
+                            || a.location == *loc
+                            || a.actual_location == *loc
+                    } else {
+                        let (l_no, l_name) = parse_room_parts(&a.location);
+                        let (al_no, al_name) = parse_room_parts(&a.actual_location);
+                        (l_no == q_no && l_name == q_name)
+                            || (al_no == q_no && al_name == q_name)
+                            || a.location == *loc
+                            || a.actual_location == *loc
+                    }
+                })
             }
         }
         HwpxMode::All => {}
     }
-    if photo_only {
+
+    let need_counts = photo_only || workers.is_some();
+    let counts = if need_counts {
         let nos: Vec<String> = assets.iter().map(|a| a.asset_manage_no.clone()).collect();
-        let counts = db.photo_counts_for(&nos)?;
+        db.photo_counts_for(&nos)?
+    } else {
+        std::collections::HashMap::new()
+    };
+
+    if photo_only {
         assets.retain(|a| counts.get(&a.asset_manage_no).copied().unwrap_or(0) > 0);
     }
+
+    if let Some(worker_filter) = workers {
+        let allow: std::collections::HashSet<&str> = worker_filter
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if allow.is_empty() {
+            return Ok(Vec::new());
+        }
+        let allow_unworked = allow.contains("__unworked__");
+        let allow_unattr = allow.contains("__unattributed__");
+        let nos: Vec<String> = assets.iter().map(|a| a.asset_manage_no.clone()).collect();
+        let workers_map = db.asset_workers_for(&nos)?;
+        assets.retain(|a| {
+            let ws = workers_map.get(&a.asset_manage_no);
+            let has_named = ws.is_some_and(|v| !v.is_empty());
+            if has_named {
+                ws.unwrap().iter().any(|w| allow.contains(w.as_str()))
+            } else {
+                let pc = counts.get(&a.asset_manage_no).copied().unwrap_or(0);
+                let has_work = a.status != crate::model::STATUS_UNCHECKED
+                    || pc > 0
+                    || !a.actual_location.trim().is_empty()
+                    || !a.remark.trim().is_empty();
+                if has_work {
+                    allow_unattr
+                } else {
+                    allow_unworked
+                }
+            }
+        });
+    }
+
     Ok(assets.into_iter().map(|asset| HwpxRow { asset }).collect())
 }
 
-/// DB -> (파일명, 바이트) 목록. 100건 단위 분할 포함.
-pub fn generate_hwpx_files(
-    db: &Db,
+/// DB에서 대상 행을 모아 HWPX 행으로 변환한다.
+/// 사진 BLOB은 읽지 않는다. `photo_only`는 사진 보유 여부로만 거른다(개수 조회).
+pub fn collect_rows(db: &Db, mode: &HwpxMode, photo_only: bool) -> CoreResult<Vec<HwpxRow>> {
+    collect_rows_filtered(db, mode, photo_only, None, None)
+}
+
+/// 이미 수집된 행 슬라이스를 100건 단위로 분할해 (파일명, 바이트) 목록으로 만든다.
+pub fn generate_hwpx_files_from_rows(
     template_bytes: &[u8],
-    mode: &HwpxMode,
-    photo_only: bool,
+    rows: &[HwpxRow],
     meta: &HwpxMeta,
 ) -> CoreResult<Vec<(String, Vec<u8>)>> {
-    let rows = collect_rows(db, mode, photo_only)?;
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -969,6 +1046,18 @@ pub fn generate_hwpx_files(
         out.push((name, bytes));
     }
     Ok(out)
+}
+
+/// DB -> (파일명, 바이트) 목록. 100건 단위 분할 포함.
+pub fn generate_hwpx_files(
+    db: &Db,
+    template_bytes: &[u8],
+    mode: &HwpxMode,
+    photo_only: bool,
+    meta: &HwpxMeta,
+) -> CoreResult<Vec<(String, Vec<u8>)>> {
+    let rows = collect_rows(db, mode, photo_only)?;
+    generate_hwpx_files_from_rows(template_bytes, &rows, meta)
 }
 
 /// 폴더에 파일들을 쓴다. 반환: 쓴 파일 경로 목록.
@@ -1070,7 +1159,7 @@ mod tests {
         assert_eq!(v[10], "노후화 및 고장");
         assert_eq!(v[11], "2025.12.16.");
         assert_eq!(v[12], "교육비특별회계");
-        assert_eq!(v[13], "305 직업준비실1");
+        assert_eq!(v[13], "305 (직업준비실1)");
         assert_eq!(v[14], "폐기"); // 불용대상 기본 처분의견
         assert_eq!(disposal_title(&meta), "불용결정조서(직업부)");
 
@@ -1097,7 +1186,7 @@ mod tests {
         };
         let v_school = disposal_values(&a, &school_meta);
         assert_eq!(v_school[9], "교육실습용");
-        assert_eq!(v_school[13], "행복초등학교 (305 직업준비실1)");
+        assert_eq!(v_school[13], "행복초등학교 305 (직업준비실1)");
         assert_eq!(disposal_title(&school_meta), "행복초등학교 불용결정조서(행정실)");
         let replaced = replace_template_title(
             "<hp:t>인천광역시교육청 미추홀학교</hp:t><hp:t>불용결정조서(직업부)</hp:t><hp:t>(금액단위 : 원)</hp:t>",
