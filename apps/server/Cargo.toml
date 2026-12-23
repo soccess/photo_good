@@ -3,7 +3,7 @@ name = "school-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "물품 실사 서버 호스트: Slint 제어·엑셀→DB 동기화·QR·로그 + 내장 웹서버 (로컬/LAN 접속)"
+description = "물품 실사 서버 호스트: Slint 제어·엑셀→DB 동기화·Tailscale Serve/Funnel·QR·로그 + 내장 웹서버"
 
 [[bin]]
 name = "school-server"

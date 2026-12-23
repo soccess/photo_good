@@ -3,7 +3,7 @@ name = "school-web"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "물품 실사 서버 호스트 공용 웹 서버: 모바일 웹 클라이언트 + REST API (로컬/LAN HTTP)"
+description = "물품 실사 서버 호스트 공용 웹 서버: 모바일 웹 클라이언트 + REST API (Tailscale HTTPS / 로컬·LAN)"
 
 [dependencies]
 school-core = { path = "../school-core" }

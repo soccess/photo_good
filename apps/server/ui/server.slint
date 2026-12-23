@@ -16,9 +16,9 @@ component SectionLabel inherits Text {
 }
 
 export component MainWindow inherits Window {
-    title: "스마트 물품 실사 — OPTIC AI 서버 콘솔";
+    title: "스마트 물품 실사 — Tailscale OPTIC AI 서버 콘솔";
     width: 1040px;
-    height: 790px;
+    height: 860px;
     background: #070c16;
 
     init => {
@@ -29,6 +29,8 @@ export component MainWindow inherits Window {
     in-out property <string> xlsx-path: "";
     in-out property <string> port-text: "8080";
     in-out property <string> pin-text: "";
+    in-out property <string> tunnel-mode: "Tailscale Funnel (외부 공개 HTTPS)";
+    in-out property <string> tailscale-note: "Tailscale 상태 확인 중…";
     in-out property <bool> running: false;
     in-out property <bool> busy: false;
     in-out property <string> status-text: "서버가 중지되어 있습니다.";
@@ -48,6 +50,7 @@ export component MainWindow inherits Window {
     callback sync-xlsx;
     callback start-server;
     callback stop-server;
+    callback refresh-tailscale;
     callback ocr-mode-changed(string);
     callback download-models(string);
     callback cancel-model-download;
@@ -100,7 +103,7 @@ export component MainWindow inherits Window {
                             font-weight: 800;
                         }
                         Text {
-                            text: "OPTIC AI CONSOLE · 로컬/LAN HTTP · 교사 전원 HWPX 통합 출력 지원";
+                            text: "OPTIC AI CONSOLE · Tailscale Funnel/Serve HTTPS · 로컬/LAN 지원 · 교사 전원 HWPX 출력";
                             color: #7f94b0;
                             font-size: 11px;
                         }
@@ -279,12 +282,39 @@ export component MainWindow inherits Window {
                             Text { text: "PIN"; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
                             LineEdit {
                                 text <=> pin-text;
-                                placeholder-text: "비워두면 교사명만으로 접속 (설정 시 PIN 필요)";
+                                placeholder-text: "Funnel 시 미입력하면 6자리 자동 생성";
                                 input-type: password;
                                 horizontal-stretch: 1;
                                 enabled: !running && !busy;
-                                accessible-label: "접속 PIN 비밀번호 (선택)";
+                                accessible-label: "접속 PIN 비밀번호 (Funnel 외부 공개 시 필수)";
                             }
+                        }
+                        HorizontalBox {
+                            padding: 0;
+                            spacing: 6px;
+                            Text { text: "접속 터널"; width: 66px; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
+                            ComboBox {
+                                model: [
+                                    "Tailscale Funnel (외부 공개 HTTPS)",
+                                    "Tailscale Serve (내부 HTTPS)",
+                                    "로컬/LAN 전용"
+                                ];
+                                current-value <=> tunnel-mode;
+                                enabled: !running && !busy;
+                                horizontal-stretch: 1;
+                                accessible-label: "접속 터널 방식 선택";
+                            }
+                            Button {
+                                text: "상태 점검";
+                                enabled: !busy;
+                                accessible-label: "Tailscale 연결 및 Funnel 권한 다시 점검";
+                                clicked => refresh-tailscale();
+                            }
+                        }
+                        LineEdit {
+                            text: tailscale-note;
+                            read-only: true;
+                            accessible-label: "Tailscale 연결 상태";
                         }
                         HorizontalBox {
                             padding: 0;
@@ -293,13 +323,13 @@ export component MainWindow inherits Window {
                                 text: busy ? "처리 중…" : "서버 시작";
                                 primary: true;
                                 enabled: !running && !busy;
-                                accessible-label: "웹 서버 시작";
+                                accessible-label: "웹 서버 및 선택한 터널 시작";
                                 clicked => start-server();
                             }
                             Button {
                                 text: "서버 중지";
                                 enabled: running && !busy;
-                                accessible-label: "웹 서버 중지";
+                                accessible-label: "웹 서버 및 터널 중지";
                                 clicked => stop-server();
                             }
                         }
@@ -380,7 +410,7 @@ export component MainWindow inherits Window {
                             accessible-label: "실시간 서버 활동 로그";
                         }
                         Text {
-                            text: "안내: 로컬/LAN HTTP(0.0.0.0:포트)로 실행됩니다. 교사명으로 로그인한 누구나 본인 및 다른 교사 작업 물품을 체크해 HWPX로 내려받을 수 있습니다. 엑셀(.xlsx/.xls) 재동기화 시 기존 실사 상태·사진은 보존됩니다.";
+                            text: "안내: Tailscale Funnel/Serve 모드에서는 127.0.0.1 로컬에만 바인딩되어 LAN 직접 접속을 차단하고 Tailscale HTTPS로만 접속되며, 중지·창 종료 시 터널이 자동 해제됩니다. 교사명으로 로그인한 누구나 본인 및 다른 교사 작업 물품을 체크해 HWPX로 내려받을 수 있고, 엑셀(.xlsx/.xls) 재동기화 시 기존 실사 상태·사진은 보존됩니다.";
                             wrap: word-wrap;
                             color: #7f94b0;
                             font-size: 11px;

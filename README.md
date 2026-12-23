@@ -1,13 +1,13 @@
 # 스마트 물품실사 — Rust + Slint (`school-server` + 내장 웹앱)
 
 학교 물품 실사를 위한 Windows 서버 호스트 데스크톱 앱(`school-server.exe`)과 내장 모바일/반응형 웹 클라이언트입니다.
-(`school-standalone`과 `school-cli`, 그리고 Tailscale 연동은 제거되었으며, `school-server`에서 엑셀→DB 동기화와 로컬/LAN HTTP 웹 서버 제어를 통합 제공합니다.)
+(`school-standalone`과 `school-cli`는 제거되었으며, `school-server`에서 엑셀→DB 동기화와 Tailscale Funnel/Serve HTTPS · 로컬/LAN 웹 서버 제어를 통합 제공합니다.)
 
 ## 앱 구성
 
 | 구성 | 실행 파일 / 위치 | 역할 |
 |---|---|---|
-| **서버 호스트** | `school-server.exe` | Slint 제어 UI(엑셀 `.xlsx/.xls` → SQLite `school_assets.db` 생성·병합 동기화, DB·PIN·포트 설정, OCR 모드·모델 다운로드, 로컬/LAN 접속 QR 표시, 실시간 현황·로그) + 내장 웹 서버 (`0.0.0.0:포트` HTTP 바인딩) |
+| **서버 호스트** | `school-server.exe` | Slint 제어 UI(엑셀 `.xlsx/.xls` → SQLite `school_assets.db` 생성·병합 동기화, DB·PIN·포트 설정, Tailscale Funnel/Serve 터널 제어·상태 점검, OCR 모드·모델 다운로드, HTTPS/로컬 접속 QR 표시, 실시간 현황·로그) + 내장 웹 서버 (Tailscale 모드 `127.0.0.1:포트` / 로컬 모드 `0.0.0.0:포트`) |
 | **웹앱 클라이언트** | 서버가 서빙 (브라우저) | 홈의 4대 버튼: ①**사진 여러 장 일괄 업로드(AI 자동분류·매칭)** — 스티커 사진은 DB 자동 매칭, 비-스티커·저신뢰도·타교사 작업 사진은 수동 검수 대기열로 분류 ②스티커 사진 1장 인식·업로드 ③DB 물품 검색 · 사진 첨부 · HWPX 일괄선택 담기 ④**교사 전원 HWPX 불용결정조서·결과 엑셀 통합 출력** (본인 + 다른 교사 작업 물품 체크박스 선택). 서버 실행 파일에 내장되어 별도 배포 불필요 |
 
 공통 엔진은 `crates/school-core`(SQLite·엑셀·이미지·매칭·HWPX·엑셀 출력),
@@ -56,7 +56,8 @@ Windows Defender가 빌드 스크립트 실행을 일시 차단(os error 5)하�
 
 - 학교 내부 물품대장 원본 엑셀(`물품보유현황*.xlsx`)은 로컬 입력 파일로만 보관하며 Git에 포함하지 않습니다(`.gitignore`).
 - `school_assets.db`와 사진 백업 파일은 `.gitignore`에 등록되어 커밋되지 않습니다.
-- `school-server`는 로컬/LAN HTTP(`0.0.0.0:포트`)로 동작합니다. 같은 네트워크 기기가 모두 접근할 수 있으므로 필요 시 PIN을 설정하세요. (HTTPS가 없는 평문 HTTP 환경에서는 모바일 브라우저의 실시간 카메라 접근(`getUserMedia`)이 제한될 수 있으나, 사진 파일 업로드 및 `<input capture="environment">` 촬영은 동작합니다.)
+- `school-server`의 **Tailscale Funnel**(외부 인터넷 공개 HTTPS, `*.ts.net`) / **Tailscale Serve**(Tailnet 내부 HTTPS) 모드에서는 `127.0.0.1:포트`에만 바인딩하여 LAN 직접 접속을 차단하고, 중지·창 종료 시 터널을 자동 해제합니다. Funnel 모드에서 PIN이 비어 있으면 6자리 PIN을 자동 생성합니다.
+- **로컬/LAN 전용** 모드에서는 평문 HTTP(`0.0.0.0:포트`)로 동작하므로 같은 네트워크 기기가 모두 접근할 수 있어 필요 시 PIN을 설정하세요. (HTTPS가 없는 평문 HTTP 환경에서는 모바일 브라우저의 실시간 카메라 접근(`getUserMedia`)이 제한될 수 있으나, Tailscale HTTPS 주소 또는 `<input capture="environment">` 촬영·파일 업로드로 사용할 수 있습니다.)
 
 ## AI/OCR — PP-OCRv6/v5 ONNX
 

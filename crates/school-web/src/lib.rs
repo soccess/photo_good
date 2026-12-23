@@ -1,6 +1,7 @@
 //! 물품 실사 서버 호스트 공용 웹 서버.
 //! Slint 서버 앱(`school-server`)이 사용하며,
-//! 모바일/반응형 웹 클라이언트(`assets/web.html`)를 임베드해 로컬/LAN HTTP로 서빙한다.
+//! 모바일/반응형 웹 클라이언트(`assets/web.html`)를 임베드해 서빙한다.
+//! 카메라 권한(HTTPS)은 Tailscale Serve/Funnel이 제공하는 `*.ts.net` 주소로 충족한다.
 
 pub mod netinfo;
 
@@ -41,7 +42,7 @@ pub const DEFAULT_HWPX_TEMPLATE: &[u8] =
 const ADMIN_USERNAME: &str = "admin";
 const ADMIN_DEFAULT_PASSWORD: &str = "123admin";
 
-/// PIN/관리자 비밀번호 실패 횟수 제한 (무차별 대입 방어).
+/// PIN/관리자 비밀번호 실패 횟수 제한 (Funnel 외부 공개 시 무차별 대입 방어).
 const PIN_FAIL_LIMIT: usize = 10;
 const PIN_FAIL_WINDOW: Duration = Duration::from_secs(60);
 const MAX_PIN_TRACKED_CLIENTS: usize = 1024;
@@ -144,6 +145,7 @@ fn is_https_request(headers: &HeaderMap) -> bool {
         .and_then(|v| v.to_str().ok())
         .map(|s| s.eq_ignore_ascii_case("https"))
         .unwrap_or(false)
+        || headers.contains_key("tailscale-user-login")
 }
 
 fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -160,12 +162,20 @@ fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 /// 소켓 피어 IP 기반으로 레이트리밋 키를 결정한다.
-/// 루프백(로컬 리버스 프록시)에서 들어온 경우에만 프록시가 끝에 덧붙인
-/// X-Forwarded-For 마지막 IP를 신뢰한다.
+/// 루프백(Tailscale Serve/Funnel 로컬 프록시)에서 들어온 경우에만 Tailscale 사용자 헤더 또는
+/// 프록시가 끝에 덧붙인 X-Forwarded-For 마지막 IP를 신뢰한다.
 fn client_key(headers: &HeaderMap, peer_ip: Option<IpAddr>) -> String {
     match peer_ip {
         Some(ip) if !ip.is_loopback() => ip.to_string(),
         Some(ip) => {
+            if let Some(ts_user) = headers
+                .get("tailscale-user-login")
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return format!("ts:{ts_user}");
+            }
             if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
                 if let Some(last) = xff.split(',').next_back().map(str::trim) {
                     if !last.is_empty() {
@@ -2514,6 +2524,23 @@ mod tests {
         h.insert("x-pin", "123456".parse().unwrap());
         h.insert("x-forwarded-for", "10.0.0.99".parse().unwrap());
         assert_eq!(st.check_pin(&h, &q, peer), PinCheck::RateLimited);
+    }
+
+    #[test]
+    fn tailscale_headers_trusted_only_from_loopback() {
+        let mut h = HeaderMap::new();
+        h.insert("tailscale-user-login", "teacher@example.com".parse().unwrap());
+        assert!(is_https_request(&h));
+        let lan = Some(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 10)));
+        assert_eq!(client_key(&h, lan), "192.168.0.10");
+        let loopback = Some(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(client_key(&h, loopback), "ts:teacher@example.com");
+
+        let mut funnel_h = HeaderMap::new();
+        funnel_h.insert("x-forwarded-proto", "https".parse().unwrap());
+        funnel_h.insert("x-forwarded-for", "1.2.3.4, 203.0.113.9".parse().unwrap());
+        assert!(is_https_request(&funnel_h));
+        assert_eq!(client_key(&funnel_h, loopback), "xff:203.0.113.9");
     }
 
     #[test]

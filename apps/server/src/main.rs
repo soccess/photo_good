@@ -1,11 +1,12 @@
 //! 물품 실사 서버 호스트 (Slint): 엑셀→DB 동기화, DB/PIN 설정,
-//! 서버 시작·중지, 로컬/LAN 접속 QR, 실시간 로그.
+//! Tailscale Serve/Funnel 터널 제어, 서버 시작·중지, 접속 QR, 실시간 로그.
 //! HTTP 서버 본체는 `school-web` 크레이트가 제공한다.
+//! Tailscale 모드에서는 127.0.0.1에만 바인딩하여 Tailscale HTTPS 전용 접근을 보장한다.
 
 use school_core::batch::{self, OcrMode};
 use school_core::models::{download_missing_models, resolve_models_dir, DownloadScope};
 use school_core::{xlsx, Db};
-use school_web::netinfo;
+use school_web::netinfo::{self, TailscaleTunnel, TunnelMode};
 use school_web::AppState;
 use slint::{ComponentHandle, ModelRc, SharedString, StandardListViewItem, Timer, TimerMode, VecModel};
 use std::path::{Path, PathBuf};
@@ -18,16 +19,24 @@ slint::include_modules!();
 struct ServerHandle {
     shutdown: Option<tokio::sync::oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
+    tunnel: Option<TailscaleTunnel>,
 }
 
 impl ServerHandle {
-    fn stop_all(&mut self) {
+    fn stop_all(&mut self) -> Option<String> {
+        let mut warn = None;
+        if let Some(mut tun) = self.tunnel.take() {
+            if let Err(e) = tun.stop() {
+                warn = Some(e);
+            }
+        }
         if let Some(tx) = self.shutdown.take() {
             let _ = tx.send(());
         }
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+        warn
     }
 }
 
@@ -63,6 +72,16 @@ fn qr_image_for(url: &str) -> Option<slint::Image> {
 
 fn fmt_ts() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
+}
+
+fn parse_tunnel_mode(label: &str) -> TunnelMode {
+    if label.contains("Funnel") {
+        TunnelMode::TailscaleFunnel
+    } else if label.contains("Serve") {
+        TunnelMode::TailscaleServe
+    } else {
+        TunnelMode::LocalOnly
+    }
 }
 
 fn find_default_db_path() -> PathBuf {
@@ -144,6 +163,7 @@ fn main() {
     let handle = Arc::new(Mutex::new(ServerHandle {
         shutdown: None,
         thread: None,
+        tunnel: None,
     }));
     let active_db_path: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
     let dl_state = Arc::new(Mutex::new(ModelDlState {
@@ -156,6 +176,50 @@ fn main() {
     let log_lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let (log_tx, log_rx) = mpsc::channel::<String>();
     let log_rx = Arc::new(Mutex::new(log_rx));
+
+    // 초기 Tailscale 상태 점검을 백그라운드 스레드에서 수행해 UI 시작을 막지 않는다.
+    {
+        let ui_w = ui.as_weak();
+        std::thread::spawn(move || {
+            let ts_info = netinfo::probe_tailscale();
+            let summary = ts_info.summary();
+            let running = ts_info.running;
+            let funnel_enabled = ts_info.funnel_enabled;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = ui_w.upgrade() {
+                    ui.set_tailscale_note(summary.into());
+                    if !running {
+                        ui.set_tunnel_mode("로컬/LAN 전용".into());
+                    } else if funnel_enabled {
+                        ui.set_tunnel_mode("Tailscale Funnel (외부 공개 HTTPS)".into());
+                    } else {
+                        ui.set_tunnel_mode("Tailscale Serve (내부 HTTPS)".into());
+                    }
+                }
+            });
+        });
+    }
+
+    let ui_w = ui.as_weak();
+    ui.on_refresh_tailscale(move || {
+        let Some(ui) = ui_w.upgrade() else { return };
+        if ui.get_busy() {
+            return;
+        }
+        ui.set_busy(true);
+        ui.set_tailscale_note("Tailscale 상태 점검 중…".into());
+        let ui_w2 = ui.as_weak();
+        std::thread::spawn(move || {
+            let info = netinfo::probe_tailscale();
+            let summary = info.summary();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = ui_w2.upgrade() {
+                    ui.set_tailscale_note(summary.into());
+                    ui.set_busy(false);
+                }
+            });
+        });
+    });
 
     let ui_w = ui.as_weak();
     ui.on_browse_db(move || {
@@ -359,10 +423,18 @@ fn main() {
                 return;
             }
         };
-        let pin = ui.get_pin_text().to_string().trim().to_string();
+        let tunnel_mode = parse_tunnel_mode(ui.get_tunnel_mode().as_str());
+        let mut pin = ui.get_pin_text().to_string().trim().to_string();
+        if tunnel_mode == TunnelMode::TailscaleFunnel && pin.is_empty() {
+            pin = netinfo::generate_random_pin();
+            ui.set_pin_text(pin.clone().into());
+            let _ = tx_start.send(format!(
+                "[보안] Funnel 외부 공개용 6자리 PIN 자동 생성: {pin}"
+            ));
+        }
 
         ui.set_busy(true);
-        ui.set_status_text("DB 확인 및 서버 시작 중…".into());
+        ui.set_status_text("DB 확인 및 서버/터널 시작 중…".into());
 
         let handle_bg = handle_start.clone();
         let adb_bg = adb_start.clone();
@@ -401,14 +473,24 @@ fn main() {
                 db_path.display()
             );
 
-            let bind_label = format!("0.0.0.0:{port}");
-            if pin.is_empty() {
+            // Tailscale Serve/Funnel 모드에서는 127.0.0.1 로컬에만 바인딩하여 LAN 직접 접속을 차단한다.
+            let bind_ip = if tunnel_mode == TunnelMode::LocalOnly {
+                [0, 0, 0, 0]
+            } else {
+                [127, 0, 0, 1]
+            };
+            let bind_label = if tunnel_mode == TunnelMode::LocalOnly {
+                format!("0.0.0.0:{port}")
+            } else {
+                format!("127.0.0.1:{port} (Tailscale 전용)")
+            };
+            if tunnel_mode == TunnelMode::LocalOnly && pin.is_empty() {
                 let _ = tx_bg.send(
-                    "[보안 경고] PIN이 미설정입니다. 같은 네트워크 기기 누구나 접속할 수 있습니다."
+                    "[보안 경고] 로컬/LAN 모드에서 PIN이 미설정입니다. 같은 네트워크 기기 누구나 접속할 수 있습니다."
                         .into(),
                 );
             }
-            let addr = std::net::SocketAddr::from(([0, 0, 0, 0], port));
+            let addr = std::net::SocketAddr::from((bind_ip, port));
             let std_listener = match std::net::TcpListener::bind(addr) {
                 Ok(l) => l,
                 Err(e) => {
@@ -419,6 +501,21 @@ fn main() {
                             ui.set_status_text(
                                 format!("포트 {port} 사용 중 — 다른 포트를 지정하세요.").into(),
                             );
+                        }
+                    });
+                    return;
+                }
+            };
+
+            let tunnel = match TailscaleTunnel::start(tunnel_mode, port) {
+                Ok(t) => t,
+                Err(e) => {
+                    let _ = tx_bg.send(format!("[터널 오류] {e}"));
+                    let e_msg = format!("터널 시작 실패: {e}");
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui_bg.upgrade() {
+                            ui.set_busy(false);
+                            ui.set_status_text(e_msg.into());
                         }
                     });
                     return;
@@ -457,6 +554,9 @@ fn main() {
                 if let Err(e) = srv_res {
                     let _ = err_tx.send(format!("[오류] 웹 서버 비정상 종료: {e}"));
                     if let Ok(mut h) = handle_srv_exit.lock() {
+                        if let Some(mut tun) = h.tunnel.take() {
+                            let _ = tun.stop();
+                        }
                         h.shutdown = None;
                     }
                     let _ = slint::invoke_from_event_loop(move || {
@@ -468,27 +568,34 @@ fn main() {
                 }
             });
 
+            let tunnel_url = tunnel.as_ref().map(|t| t.public_url.clone());
             {
                 let mut h = handle_bg.lock().unwrap_or_else(|e| e.into_inner());
                 h.shutdown = Some(tx);
                 h.thread = Some(thread);
+                h.tunnel = tunnel;
             }
 
-            let urls = netinfo::connect_urls(port);
-            let primary = urls
-                .first()
-                .cloned()
+            let urls = netinfo::connect_urls(port, tunnel_mode);
+            let primary = tunnel_url
+                .clone()
+                .or_else(|| urls.first().cloned())
                 .unwrap_or_else(|| format!("http://127.0.0.1:{port}"));
             let pin_note = if pin.is_empty() {
-                "PIN: 미설정"
+                "PIN: 미설정".to_string()
+            } else if tunnel_mode == TunnelMode::TailscaleFunnel {
+                format!("외부 접속 PIN: {pin} (현장 스마트폰에 입력)")
             } else {
-                "PIN: 설정됨"
+                "PIN: 설정됨".to_string()
             };
             let url_note = format!("접속 주소 후보:\n{}\n\n{pin_note}", urls.join("\n"));
-            let status_line = format!("서버 실행 중 — {bind_label} (로컬/LAN HTTP)");
+            let status_line = format!("서버 실행 중 — {bind_label} ({})", tunnel_mode.label());
             let db_disp = db_path.to_string_lossy().to_string();
             *adb_bg.lock().unwrap_or_else(|e| e.into_inner()) = Some(db_path.clone());
-            let _ = tx_bg.send(format!("[서버시작] {bind_label}, {primary}"));
+            let _ = tx_bg.send(format!(
+                "[서버시작] {bind_label}, {}, {primary}",
+                tunnel_mode.label()
+            ));
 
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_bg.upgrade() {
@@ -516,21 +623,24 @@ fn main() {
             return;
         }
         ui.set_busy(true);
-        ui.set_status_text("서버 종료 중…".into());
+        ui.set_status_text("서버 및 터널 종료 중…".into());
         let h_bg = handle_stop.clone();
         let tx_bg = tx_stop.clone();
         let ui_bg = ui.as_weak();
         std::thread::spawn(move || {
-            {
+            let warn = {
                 let mut h = h_bg.lock().unwrap_or_else(|e| e.into_inner());
-                h.stop_all();
+                h.stop_all()
+            };
+            if let Some(w) = warn {
+                let _ = tx_bg.send(format!("[터널 종료 경고] {w}"));
             }
-            let _ = tx_bg.send("[서버중지] 웹 서버를 종료했습니다.".into());
+            let _ = tx_bg.send("[서버중지] 웹 서버와 Tailscale 터널을 종료했습니다.".into());
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_bg.upgrade() {
                     ui.set_busy(false);
                     ui.set_running(false);
-                    ui.set_status_text("서버가 중지되어 있습니다.".into());
+                    ui.set_status_text("서버 및 터널이 중지되어 있습니다.".into());
                 }
             });
         });
@@ -607,6 +717,6 @@ fn main() {
 
     ui.run().unwrap();
 
-    // 창 종료 시 서버를 안전하게 정리한다.
-    handle.lock().unwrap_or_else(|e| e.into_inner()).stop_all();
+    // 창 종료 시 서버와 Tailscale 터널을 안전하게 정리한다.
+    let _ = handle.lock().unwrap_or_else(|e| e.into_inner()).stop_all();
 }
