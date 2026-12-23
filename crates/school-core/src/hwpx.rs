@@ -412,6 +412,28 @@ fn first_cell_height(tr_xml: &str) -> i64 {
     0
 }
 
+/// 첫 번째 셀의 rowSpan 값 (없으면 1).
+fn first_cell_rowspan(tr_xml: &str) -> i64 {
+    if let Some(pos) = tr_xml.find("<hp:cellSpan") {
+        let tag = start_tag_at(tr_xml, pos);
+        if let Some(rs) = attr_in_tag(tag, "rowSpan") {
+            return rs.parse().unwrap_or(1);
+        }
+    }
+    1
+}
+
+/// 2단 표 헤더의 실제 높이 계산.
+/// 첫 행 첫 셀이 rowSpan="2"로 두 행을 병합하면 그 셀 높이가 곧 전체 헤더 높이다.
+fn header_rows_height(row0: &str, row1: &str) -> i64 {
+    let h0 = first_cell_height(row0);
+    if first_cell_rowspan(row0) >= 2 && h0 > 0 {
+        h0
+    } else {
+        h0 + first_cell_height(row1)
+    }
+}
+
 /// `<hp:tr>` 또는 `<hp:tr ...>` 시작 위치를 찾는다.
 fn find_tr_open(s: &str) -> Option<usize> {
     let mut search_from = 0usize;
@@ -514,7 +536,10 @@ fn replace_template_school_and_meta(xml: &str, meta: &HwpxMeta) -> String {
         if let Some(pos) = out.find("금액단위") {
             if let Some(ts) = out[..pos].rfind("<hp:t>") {
                 if let Some(te_rel) = out[pos..].find("</hp:t>") {
-                    out.replace_range(ts + 6..pos + te_rel, &au_esc);
+                    let cur = &out[ts + 6..pos + te_rel];
+                    if one_line(cur) != amount_unit {
+                        out.replace_range(ts + 6..pos + te_rel, &au_esc);
+                    }
                 }
             }
         }
@@ -768,7 +793,7 @@ pub fn build_hwpx_bytes(
             cell_tpls.len()
         )));
     }
-    let header_h = first_cell_height(&trs[0]) + first_cell_height(&trs[1]);
+    let header_h = header_rows_height(&trs[0], &trs[1]);
 
     // 데이터 행 값·높이
     let all_values: Vec<[String; 15]> =
@@ -1207,5 +1232,75 @@ mod tests {
         assert!(out.contains("BinData/image1.jpg"));
         assert!(!out.contains("image9"));
         assert!(out.contains("Contents/header.xml"));
+    }
+
+    #[test]
+    fn builds_from_bundled_template_with_exact_header_height() {
+        let tpl_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/불용결정조서(직업부).hwpx.hwpx");
+        let tpl_bytes = std::fs::read(&tpl_path).expect("assets template exists");
+        let row = HwpxRow {
+            asset: Asset {
+                asset_manage_no: "24131501-21828380-20110210-1".into(),
+                asset_class_no: "24131501-21828380".into(),
+                item_name: "냉장냉동겸용장치".into(),
+                spec: "냉장고, 삼성전자, SR512YC, 505L".into(),
+                acq_date: "2011-02-10".into(),
+                acq_price: 594_820,
+                qty: 1,
+                unit_price: 594_820,
+                location: "305 직업준비실1".into(),
+                status: STATUS_DISPOSAL.into(),
+                orig_status: "폐품".into(),
+                remark: "노후화 및 고장".into(),
+                ..Default::default()
+            },
+        };
+        let meta = HwpxMeta {
+            date: "2025-12-16".into(),
+            usage: "외식직무물품보관".into(),
+            account: "교육비특별회계".into(),
+            amount_unit: "(금액단위 : 원)".into(),
+            ..Default::default()
+        };
+        let out = build_hwpx_bytes(&tpl_bytes, &[row], &meta).expect("build ok");
+        let mut zip = zip::ZipArchive::new(Cursor::new(&out)).unwrap();
+        assert_eq!(zip.by_index(0).unwrap().name(), "mimetype");
+        assert!(zip.by_name("BinData/image1.jpg").is_err());
+
+        let mut section = String::new();
+        zip.by_name("Contents/section0.xml")
+            .unwrap()
+            .read_to_string(&mut section)
+            .unwrap();
+        assert_eq!(section.matches("<?xml").count(), 1);
+        assert!(section.contains("불용결정조서(직업부)"));
+        assert!(section.contains("                                    (금액단위 : 원) "));
+        assert!(section.contains("rowCnt=\"3\""));
+        assert!(section.contains("width=\"75077\""));
+        assert!(section.contains("24131501-21828380"));
+        assert!(section.contains("냉장냉동겸용장치"));
+        assert!(section.contains("594,820"));
+        assert!(section.contains("2011.02.10."));
+        assert!(section.contains("외식직무물품보관"));
+        assert!(section.contains("노후화 및 고장"));
+        assert!(section.contains("2025.12.16."));
+        assert!(section.contains("교육비특별회계"));
+        assert!(section.contains("305 (직업준비실1)"));
+        assert!(section.contains("폐기"));
+        assert!(!section.contains("</hp:tbl>>"));
+
+        // 헤더 높이(3984) + 데이터 행 높이(1줄~3줄 계산값)가 이중 합산(6126)되지 않아야 한다.
+        let tbl_start = section.find("<hp:tbl").unwrap();
+        let sz_pos = tbl_start + section[tbl_start..].find("<hp:sz").unwrap();
+        let tbl_h: i64 = attr_in_tag(start_tag_at(&section, sz_pos), "height")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let data_tr_start = section.rfind("<hp:tr><hp:tc").unwrap();
+        let data_h = first_cell_height(&section[data_tr_start..]);
+        assert_eq!(tbl_h - data_h, 3984, "header height mismatch: {tbl_h} - {data_h}");
+        assert_eq!(section.matches("<hp:tr>").count(), 3);
+        assert_eq!(section.matches("<hp:tc ").count(), 31);
     }
 }

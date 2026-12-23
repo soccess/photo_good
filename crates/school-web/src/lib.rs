@@ -1603,7 +1603,7 @@ async fn batch_analyze(
     let teacher_work = teacher.clone();
     let permit = match st.ocr_sem.clone().acquire_owned().await {
         Ok(p) => p,
-        Err(_) => return err(StatusCode::SERVICE_UNAVAILABLE, "AI 분석 작업 큐가 닫혔습니다."),
+        Err(_) => return err(StatusCode::SERVICE_UNAVAILABLE, "분석 작업 큐가 닫혔습니다."),
     };
     let engine = st.ocr_engine.clone();
     let db_arc = st.db.clone();
@@ -1780,20 +1780,19 @@ async fn batch_analyze(
             "이미 동일한 사진이 해당 물품에 첨부되어 있어 중복 저장을 건너뛰었습니다.".to_string()
         } else if !conflict_workers.is_empty() {
             format!(
-                "⚠️ 다른 교사({})가 이미 작업한 물품입니다 — 중복 작업 방지를 위해 수동 확인으로 보냈습니다.",
+                "다른 교사({})가 이미 작업한 물품입니다. 확인 후 연결하세요.",
                 conflict_workers.join(", ")
             )
         } else if !auto_attach && analyzed.is_sticker && analyzed.auto_match.is_some() {
-            "자동 매칭 옵션이 꺼져 있어 수동 검수 대기열로 이동했습니다 — 아래 추천 후보를 눌러 연결하세요."
+            "자동 연결이 꺼져 있습니다. 아래 후보를 선택하세요."
                 .to_string()
         } else if analyzed.is_sticker && analyzed.candidates.is_empty() {
-            "스티커는 감지되었으나 DB에서 일치 후보를 찾지 못했습니다 — 수동 검색으로 연결하세요."
+            "일치하는 물품을 찾지 못했습니다. 직접 검색해 연결하세요."
                 .to_string()
         } else if analyzed.is_sticker {
             format!(
-                "{} — 자동매칭 기준({:.0}%) 미달 또는 유사 후보 경합으로 수동 확인 필요",
-                analyzed.classification_reason,
-                threshold * 100.0
+                "{} — 확인이 필요합니다.",
+                analyzed.classification_reason
             )
         } else {
             analyzed.classification_reason
@@ -1864,7 +1863,7 @@ async fn batch_analyze(
         Ok(Err((code, msg))) => err(code, msg),
         Err(e) => err(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("일괄 AI 분석 작업 실패: {e}"),
+            format!("일괄 분석 실패: {e}"),
         ),
     }
 }
@@ -2284,7 +2283,7 @@ async fn export_hwpx(
             if row_count == 0 {
                 return Err((
                     StatusCode::BAD_REQUEST,
-                    "선택된 조건에 맞는 출력 대상 물품이 없습니다. (교사/물품 체크 또는 '사진 있는 물품만' 옵션을 확인하세요)"
+                    "출력할 물품이 없습니다. 선택 항목이나 필터를 확인하세요."
                         .to_string(),
                 ));
             }

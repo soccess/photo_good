@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>SMART ASSET · 스마트 물품 실사 콘솔</title>
+<title>스마트 물품 실사</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1322'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='none' stroke='%2322d3ee' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%2322d3ee'/%3E%3C/svg%3E">
 <script>
 (function(){
@@ -852,7 +852,7 @@
           </svg>
         </div>
         <div class="brand-text">
-          <h1>스마트 물품 실사 <span class="brand-tag">OPTIC AI</span></h1>
+          <h1>스마트 물품 실사</h1>
           <div class="head-sub" aria-live="polite">
             <span class="pulse-dot" id="headPulse" aria-hidden="true"></span>
             <span id="headInfo">서버 연결 중…</span>
@@ -860,7 +860,7 @@
         </div>
       </div>
       <div class="head-actions-wrap">
-        <button type="button" class="hdr-icon-btn" id="btnThemeToggle" aria-label="화면 테마 전환 (어둡게 / 밝게)" title="Obsidian / Daylight 전환">
+        <button type="button" class="hdr-icon-btn" id="btnThemeToggle" aria-label="화면 테마 전환" title="밝은/어두운 화면 전환">
           <svg class="ico ico-sm" id="icoThemeMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           <svg class="ico ico-sm hidden" id="icoThemeSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
@@ -892,34 +892,29 @@
           </svg>
         </div>
         <div>
-          <h2 id="pinHeading" tabindex="-1">현장 접속 로그인</h2>
-          <p>누가 작업했는지 기록하는 교사명 식별 시스템</p>
+          <h2 id="pinHeading" tabindex="-1">로그인</h2>
+          <p>이름을 입력하면 작업 내역이 함께 기록됩니다.</p>
         </div>
       </div>
 
       <div class="tabbar" role="tablist" aria-label="로그인 유형 선택">
-        <button type="button" role="tab" aria-selected="true" id="tabLoginTeacher">교사 로그인 (이름만)</button>
-        <button type="button" role="tab" aria-selected="false" id="tabLoginAdmin">관리자 (admin)</button>
+        <button type="button" role="tab" aria-selected="true" id="tabLoginTeacher">교사</button>
+        <button type="button" role="tab" aria-selected="false" id="tabLoginAdmin">관리자</button>
       </div>
-      <p class="muted" id="pinHelp" style="margin:6px 0 8px">작업자 구분과 타교사 중복 작업 방지를 위해 교사명만 입력하면 바로 시작합니다.</p>
-      <label for="teacherInput" id="lblTeacherInput">교사명 (필수)</label>
+      <p class="muted" id="pinHelp" style="margin:6px 0 8px">이름을 입력하고 시작하세요.</p>
+      <label for="teacherInput" id="lblTeacherInput">이름</label>
       <input type="text" id="teacherInput" maxlength="20" placeholder="예: 김영희" autocomplete="username" aria-describedby="pinHelp">
       <div id="adminPwWrap" class="hidden">
         <label for="adminPwInput">관리자 비밀번호</label>
         <input type="password" id="adminPwInput" placeholder="관리자 비밀번호 입력" autocomplete="current-password">
       </div>
       <div id="pinWrap" class="hidden">
-        <label for="pinInput">접속 PIN 번호</label>
-        <input type="password" id="pinInput" inputmode="numeric" placeholder="서버에 설정된 PIN 입력" autocomplete="off">
+        <label for="pinInput">접속 PIN</label>
+        <input type="password" id="pinInput" inputmode="numeric" placeholder="접속 PIN 입력" autocomplete="off">
       </div>
       <div style="height:14px"></div>
-      <button type="button" class="act" id="btnPin">작업 시작하기</button>
+      <button type="button" class="act" id="btnPin">시작하기</button>
       <p id="pinError" class="muted" role="alert" style="color:var(--bad);margin:8px 0 0;font-weight:700"></p>
-
-      <div class="login-note">
-        <svg class="ico ico-sm" style="color:var(--pri);margin-top:2px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        <span>교사명으로 로그인하면 <strong>누구나 HWPX 불용결정조서와 엑셀 파일을 다운로드</strong>할 수 있으며, 다른 교사가 작업한 물품까지 체크해 한꺼번에 출력할 수 있습니다.</span>
-      </div>
     </div>
   </section>
 
@@ -933,11 +928,11 @@
         <div>
           <div class="eyebrow">
             <span class="pulse-dot" aria-hidden="true" style="width:6px;height:6px"></span>
-            LIVE AUDIT TELEMETRY
+            실사 진행률
           </div>
           <div class="tele-pct-wrap">
             <span class="tele-pct" id="homePct">0</span>
-            <span class="tele-pct-unit">% COMPLETE</span>
+            <span class="tele-pct-unit">%</span>
           </div>
         </div>
         <div class="muted num" id="homeStats" aria-live="polite">집계 중…</div>
@@ -949,13 +944,13 @@
         <div class="kpi-box"><div class="kpi-val" id="kpiTotal">-</div><div class="kpi-lbl">전체 물품</div></div>
         <div class="kpi-box ok"><div class="kpi-val" id="kpiDone">-</div><div class="kpi-lbl">실사 완료</div></div>
         <div class="kpi-box pri"><div class="kpi-val" id="kpiPhotos">-</div><div class="kpi-lbl">첨부 사진</div></div>
-        <div class="kpi-box bad"><div class="kpi-val" id="kpiElig">-</div><div class="kpi-lbl">불용 가능(경과)</div></div>
+        <div class="kpi-box bad"><div class="kpi-val" id="kpiElig">-</div><div class="kpi-lbl">불용 가능</div></div>
       </div>
     </div>
 
     <!-- 작업 교실 컨텍스트 -->
     <div class="card card-tight">
-      <label for="homeLocQuick" style="margin-top:0">현재 작업 교실 (보관장소)</label>
+      <label for="homeLocQuick" style="margin-top:0">작업 교실</label>
       <div class="chips" id="homeFloorChips" role="group" aria-label="층별 빠른 필터"></div>
       <div id="homeRecentWrap" class="hidden">
         <div class="chip-label">최근 작업 교실</div>
@@ -977,12 +972,11 @@
           </div>
           <div class="bento-idx">
             <span id="homePendingBadge" class="pending-pill hidden"></span>
-            <span>01 / AI BATCH</span>
           </div>
         </div>
-        <span class="h">사진 여러 장 일괄 업로드 (AI 자동분류·매칭)</span>
-        <span class="d">사진을 한꺼번에 올리면 내장 PP-OCRv5/QR AI가 스티커 사진은 DB와 자동 매칭하고, 스티커가 없거나 다른 교사가 이미 작업한 물품은 수동 검수 대기열로 안전하게 분리합니다.</span>
-        <div class="bento-foot"><span>일괄 분석 콘솔 열기</span><span aria-hidden="true">→</span></div>
+        <span class="h">사진 일괄 업로드</span>
+        <span class="d">사진을 여러 장 올리면 스티커를 읽어 물품에 자동 연결하고, 확인이 필요한 사진만 따로 모읍니다.</span>
+        <div class="bento-foot"><span>열기</span><span aria-hidden="true">→</span></div>
       </button>
 
       <button type="button" class="bigbtn" id="btnSticker">
@@ -990,11 +984,10 @@
           <div class="bento-icon" aria-hidden="true">
             <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
           </div>
-          <span class="bento-idx">02 / SINGLE</span>
         </div>
         <span class="h">스티커 사진 1장 인식</span>
-        <span class="d">파일 업로드 또는 카메라 촬영으로 스티커를 판독하고 타교사 작업 여부를 확인한 뒤 확정합니다.</span>
-        <div class="bento-foot"><span>단건 인식 시작</span><span aria-hidden="true">→</span></div>
+        <span class="d">스티커 사진을 올리거나 촬영해 물품을 찾고 상태와 사유를 저장합니다.</span>
+        <div class="bento-foot"><span>열기</span><span aria-hidden="true">→</span></div>
       </button>
 
       <button type="button" class="bigbtn tone-ok" id="btnSearchMode">
@@ -1002,11 +995,10 @@
           <div class="bento-icon ok" aria-hidden="true">
             <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </div>
-          <span class="bento-idx">03 / DATABASE</span>
         </div>
-        <span class="h">DB 물품 검색 · 사진 첨부 · 선택 담기</span>
-        <span class="d">품명·초성·유의어·교사별 필터로 물품을 찾고 사진을 첨부하거나 여러 건을 체크해 HWPX 출력으로 보냅니다.</span>
-        <div class="bento-foot"><span>검색 콘솔 열기</span><span aria-hidden="true">→</span></div>
+        <span class="h">물품 검색 · 사진 첨부</span>
+        <span class="d">품명·초성·장소·작업자별로 물품을 찾아 사진을 추가하거나 출력 목록에 담습니다.</span>
+        <div class="bento-foot"><span>열기</span><span aria-hidden="true">→</span></div>
       </button>
 
       <button type="button" class="bigbtn tone-warn bento-hero bento-export" id="btnExportMode">
@@ -1015,53 +1007,51 @@
             <svg class="ico ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           </div>
           <div class="bento-idx">
-            <span id="homeExportTag" class="open-pill">전체 교사 가능</span>
-            <span>04 / EXPORT</span>
+            <span id="homeExportTag" class="open-pill hidden"></span>
           </div>
         </div>
-        <span class="h">HWPX 불용결정조서 · 엑셀 통합 출력</span>
-        <span class="d">교사명으로 로그인한 누구나 본인 및 다른 교사들의 작업 물품까지 체크해 한꺼번에 HWPX(.hwpx / 분할 .zip)·엑셀(.xlsx)로 다운로드합니다.</span>
-        <div class="bento-foot"><span>통합 출력·체크리스트 열기</span><span aria-hidden="true">→</span></div>
+        <span class="h">불용결정조서 · 엑셀 출력</span>
+        <span class="d">선택한 물품으로 불용결정조서(.hwpx)와 엑셀(.xlsx) 파일을 내려받습니다.</span>
+        <div class="bento-foot"><span>열기</span><span aria-hidden="true">→</span></div>
       </button>
     </div>
 
     <!-- 교사별 작업 현황 -->
     <div class="card card-tight hidden" id="teacherStatsCard" aria-labelledby="teacherStatsHeading">
       <div class="item-head" style="margin-bottom:6px">
-        <h3 id="teacherStatsHeading" style="margin:0;color:var(--ink)">교사별 작업 현황 (눌러서 해당 교사 물품 보기)</h3>
+        <h3 id="teacherStatsHeading" style="margin:0;color:var(--ink)">교사별 작업 현황</h3>
       </div>
       <div class="chips" id="teacherStatsChips"></div>
     </div>
   </section>
 
-  <!-- ================= 기능3: 통합 HWPX 불용결정조서 & 결과 엑셀 (전체 교사 가능) ================= -->
+  <!-- ================= 기능3: 불용결정조서 & 결과 엑셀 출력 ================= -->
   <section id="exportView" class="hidden" aria-labelledby="exportHeading">
-    <button type="button" class="back" data-back>← 홈으로 돌아가기</button>
+    <button type="button" class="back" data-back>← 홈으로</button>
 
     <div class="card">
-      <div class="eyebrow">DOCUMENT SYNTHESIS · ALL TEACHERS</div>
-      <h2 id="exportHeading" tabindex="-1">HWPX 불용결정조서 · 엑셀 통합 출력</h2>
-      <p class="muted" style="margin:2px 0 0">로그인한 교사 누구나 <strong>본인과 다른 교사의 작업 물품을 함께 체크</strong>해 한꺼번에 불용결정조서(.hwpx)와 결과 엑셀(.xlsx)로 내려받을 수 있습니다. (100건 이하 단일 .hwpx / 100건 초과 분할 .zip 자동 묶음)</p>
+      <h2 id="exportHeading" tabindex="-1">불용결정조서 · 엑셀 출력</h2>
+      <p class="muted" style="margin:2px 0 0">선택한 물품으로 불용결정조서(.hwpx)와 엑셀(.xlsx) 파일을 내려받습니다. 100건이 넘으면 .zip으로 묶어 제공합니다.</p>
     </div>
 
     <div class="export-grid">
       <!-- 왼쪽 열: 필터 + 교사 체크 + 문서 메타 편집 -->
       <div>
         <div class="card">
-          <h3 style="margin:0 0 8px;color:var(--ink)">1. 출력 범위 및 대상 필터</h3>
+          <h3 style="margin:0 0 8px;color:var(--ink)">1. 출력 범위</h3>
           <div class="row">
             <div>
-              <label for="expMode" style="margin-top:0">출력 대상 필터</label>
+              <label for="expMode" style="margin-top:0">출력 대상</label>
               <select id="expMode">
                 <option value="disposal" selected>불용대상만</option>
-                <option value="done">전체 실사완료분</option>
+                <option value="done">실사 완료 전체</option>
                 <option value="unchecked">미확인만</option>
                 <option value="all">전체 물품</option>
                 <option value="location">특정 교실</option>
               </select>
             </div>
             <div id="expLocWrap" class="hidden">
-              <label for="expLoc" style="margin-top:0">특정 교실 보관장소</label>
+              <label for="expLoc" style="margin-top:0">보관장소</label>
               <select id="expLoc"><option value="">장소 선택</option></select>
             </div>
           </div>
@@ -1070,33 +1060,33 @@
             <span>사진이 첨부된 물품만 포함</span>
           </label>
           <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="ghost small" id="btnReloadExpList">대상 목록 새로고침</button>
+            <button type="button" class="ghost small" id="btnReloadExpList">새로고침</button>
           </div>
         </div>
 
         <div class="card">
           <details class="meta-fold" open>
             <summary>
-              <span>2. 문서 양식·기관 정보 편집 (선택)</span>
+              <span>2. 문서 정보 (선택)</span>
               <svg class="ico ico-sm chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </summary>
             <div class="row" style="margin-top:8px">
               <div>
                 <label for="expOrg">학교/기관명</label>
-                <input type="text" id="expOrg" placeholder="예: 행복초등학교 (자동 치환)" title="양식 속 기존 학교명 자동 치환 + 보관기관명 열 반영">
+                <input type="text" id="expOrg" placeholder="예: ○○학교">
               </div>
               <div>
-                <label for="expTitle">문서 제목 직접 입력</label>
-                <input type="text" id="expTitle" placeholder="비우면 불용결정조서(부서)">
+                <label for="expTitle">문서 제목</label>
+                <input type="text" id="expTitle" placeholder="비워두면 양식 기본 제목">
               </div>
             </div>
             <div class="row">
               <div>
-                <label for="expDept">부서(괄호)</label>
-                <input type="text" id="expDept" placeholder="예: 행정실, 직업부">
+                <label for="expDept">부서</label>
+                <input type="text" id="expDept" placeholder="예: 직업부, 행정실">
               </div>
               <div>
-                <label for="expDate">불용 결정일자</label>
+                <label for="expDate">불용결정일자</label>
                 <input type="text" id="expDate" placeholder="YYYY-MM-DD">
               </div>
             </div>
@@ -1117,7 +1107,7 @@
               </div>
               <div>
                 <label for="expOpinion">처분의견</label>
-                <input type="text" id="expOpinion" placeholder="비우면 불용대상=폐기">
+                <input type="text" id="expOpinion" placeholder="기본값: 폐기">
               </div>
             </div>
             <div class="row">
@@ -1126,64 +1116,64 @@
                 <input type="text" id="expAmountUnit" value="(금액단위 : 원)">
               </div>
               <div>
-                <label for="expReplaceFrom">치환 원문 (선택)</label>
-                <input type="text" id="expReplaceFrom" placeholder="비우면 미추홀학교 자동 치환">
+                <label for="expReplaceFrom">바꿀 기존 기관명</label>
+                <input type="text" id="expReplaceFrom" placeholder="양식에 다른 학교명이 있을 때 입력">
               </div>
             </div>
-            <label for="inpExportTpl">사용자 지정 HWPX 양식 파일 (선택 — 비우면 기본 양식)</label>
+            <label for="inpExportTpl">다른 HWPX 양식 사용 (선택)</label>
             <input type="file" id="inpExportTpl" accept=".hwpx">
           </details>
         </div>
 
         <!-- 관리자 전용 일괄 전환 (일반 교사는 숨김) -->
         <div class="card hidden" id="adminBulkWrap">
-          <h3 style="margin:0 0 6px;color:var(--warn)">관리자 전용 DB 일괄 도구</h3>
-          <p class="muted" style="margin:0 0 10px">사진이 첨부되어 있으나 아직 미확인인 물품을 모두 불용대상으로 일괄 전환합니다.</p>
-          <button type="button" class="ghost" id="btnBulkDisposal">사진 있는 미확인 물품 → 일괄 불용대상 전환</button>
+          <h3 style="margin:0 0 6px;color:var(--warn)">관리자 도구</h3>
+          <p class="muted" style="margin:0 0 10px">사진이 있고 상태가 미확인인 물품을 불용대상으로 바꿉니다.</p>
+          <button type="button" class="ghost" id="btnBulkDisposal">미확인 물품 불용대상으로 전환</button>
         </div>
 
         <div class="card">
           <div class="item-head">
-            <h3 style="margin:0;color:var(--ink)">보관장소별 실사 현황</h3>
+            <h3 style="margin:0;color:var(--ink)">장소별 실사 현황</h3>
             <button type="button" class="ghost small" id="btnRefreshExportMeta">새로고침</button>
           </div>
           <pre id="exportLocStats" class="ocr-pre" style="max-height:220px;margin-top:8px">불러오는 중…</pre>
         </div>
       </div>
 
-      <!-- 오른쪽 열: 교사별 체크박스 + 개별 물품 체크리스트 + Sticky 다운로드 바 -->
+      <!-- 오른쪽 열: 교사별 체크박스 + 개별 물품 체크리스트 + 다운로드 바 -->
       <div>
         <div class="card">
           <div id="expCartBanner" class="info-banner hidden" style="margin-top:0">
             <div class="item-head">
-              <span id="expCartBannerText">검색 화면에서 담은 물품 모드</span>
-              <button type="button" class="chip" id="btnExpClearCart">담은 목록 해제(필터 복귀)</button>
+              <span id="expCartBannerText">검색에서 담은 물품</span>
+              <button type="button" class="chip" id="btnExpClearCart">필터로 돌아가기</button>
             </div>
           </div>
 
           <div id="expTeacherSection">
             <div class="item-head">
-              <h3 style="margin:0;color:var(--ink)">3. 작업 교사 선택 (타교사 포함 체크 가능)</h3>
+              <h3 style="margin:0;color:var(--ink)">3. 작업자 선택</h3>
             </div>
             <div class="chips" id="expTeacherActions" style="margin-top:6px">
-              <button type="button" class="chip" id="btnExpTeachersAll">전체 교사 선택</button>
+              <button type="button" class="chip" id="btnExpTeachersAll">전체 선택</button>
               <button type="button" class="chip" id="btnExpTeachersMine">내 작업만</button>
-              <button type="button" class="chip" id="btnExpTeachersNone">모두 해제</button>
+              <button type="button" class="chip" id="btnExpTeachersNone">선택 해제</button>
             </div>
             <div class="teacher-chk-grid" id="expTeacherChips"></div>
           </div>
 
           <div style="margin-top:14px">
             <div class="item-head" style="margin-bottom:6px">
-              <h3 style="margin:0;color:var(--ink)">4. 개별 물품 체크리스트</h3>
+              <h3 style="margin:0;color:var(--ink)">4. 물품 선택</h3>
               <span class="badge ai-sticker" id="expListCount">0건 선택</span>
             </div>
-            <input type="search" id="expSearch" placeholder="목록 내 필터 (품명·관리번호·장소·교사명)" autocomplete="off">
+            <input type="search" id="expSearch" placeholder="품명, 관리번호, 장소, 작업자 검색" autocomplete="off">
             <div class="chips" style="margin-top:7px">
-              <button type="button" class="chip" id="btnExpCheckVisible">표시 항목 전체 체크</button>
-              <button type="button" class="chip" id="btnExpUncheckVisible">표시 항목 체크 해제</button>
+              <button type="button" class="chip" id="btnExpCheckVisible">보이는 항목 모두 선택</button>
+              <button type="button" class="chip" id="btnExpUncheckVisible">보이는 항목 해제</button>
             </div>
-            <div class="exp-list-wrap" id="expItemList" role="region" aria-label="출력 대상 물품 체크리스트">
+            <div class="exp-list-wrap" id="expItemList" role="region" aria-label="출력 대상 물품 목록">
               <div class="exp-empty muted">대상 목록을 불러오는 중…</div>
             </div>
           </div>
@@ -1195,8 +1185,8 @@
             <span class="muted" id="expFormatHint" style="font-size:12px">100건 이하 단일 .hwpx</span>
           </div>
           <div class="row">
-            <button type="button" class="act" id="btnGenHwpx">HWPX 불용결정조서 다운로드</button>
-            <button type="button" class="ghost" id="btnGenXlsx">결과 엑셀(.xlsx)</button>
+            <button type="button" class="act" id="btnGenHwpx">HWPX 내려받기</button>
+            <button type="button" class="ghost" id="btnGenXlsx">엑셀 내려받기</button>
           </div>
           <div id="exportStatus" class="muted" role="status" aria-live="polite" style="font-weight:700;color:var(--ink)"></div>
         </div>
@@ -1204,41 +1194,40 @@
     </div>
   </section>
 
-  <!-- ================= 기능0: 다중 사진 일괄 업로드 및 AI 자동분류·매칭 ================= -->
+  <!-- ================= 기능0: 다중 사진 일괄 업로드 ================= -->
   <section id="batchView" class="hidden" aria-labelledby="batchHeading">
-    <button type="button" class="back" data-back>← 홈으로 돌아가기</button>
+    <button type="button" class="back" data-back>← 홈으로</button>
     <div class="card">
-      <div class="eyebrow">AI BATCH PIPELINE · PP-OCRV5 + QR</div>
-      <h2 id="batchHeading" tabindex="-1">사진 여러 장 일괄 업로드</h2>
-      <p class="muted" style="margin:2px 0 8px">사진을 여러 장 선택하거나 끌어다 놓으세요. 내장 AI가 <strong>스티커 사진</strong>은 DB 물품에 자동 연결하고, <strong>스티커 없는 사진·모호한 사진·다른 교사가 이미 작업한 물품</strong>은 수동 매칭 대기열로 분류합니다.</p>
+      <h2 id="batchHeading" tabindex="-1">사진 일괄 업로드</h2>
+      <p class="muted" style="margin:2px 0 8px">사진을 여러 장 선택하거나 끌어다 놓으세요. 스티커가 확인된 사진은 자동 연결되고, 나머지는 아래 확인 목록으로 이동합니다.</p>
       <div id="batchDropzone" class="dropzone" aria-label="사진 파일 드래그 앤 드롭 영역">
-        <p><strong>여기에 사진을 끌어다 놓거나</strong> 아래 버튼으로 여러 장을 선택하세요.</p>
+        <p>사진을 끌어다 놓거나 아래 버튼으로 선택하세요.</p>
         <div class="row">
-          <label for="inpBatchFiles" class="btn-act" id="lblBatchFiles" role="button" tabindex="0">사진 파일 여러 장 업로드</label>
-          <label for="inpBatchCam" class="btn-ghost" id="lblBatchCam" role="button" tabindex="0">카메라로 촬영 추가</label>
+          <label for="inpBatchFiles" class="btn-act" id="lblBatchFiles" role="button" tabindex="0">사진 선택</label>
+          <label for="inpBatchCam" class="btn-ghost" id="lblBatchCam" role="button" tabindex="0">카메라 촬영</label>
         </div>
         <input type="file" id="inpBatchFiles" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true">
         <input type="file" id="inpBatchCam" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true">
       </div>
       <label class="chk-row" for="chkAutoAttach">
         <input type="checkbox" id="chkAutoAttach" checked>
-        <span>스티커 사진 고신뢰도(95% 이상) 자동 DB 매칭·저장</span>
+        <span>신뢰도 높은 스티커 사진 자동 연결 (95% 이상)</span>
       </label>
       <label class="chk-row" for="chkSkipOtherTeacher">
         <input type="checkbox" id="chkSkipOtherTeacher" checked>
-        <span>다른 교사가 이미 작업한 물품은 자동매칭 대신 수동검수로 보내기</span>
+        <span>다른 교사가 작업한 물품은 직접 확인하기</span>
       </label>
-      <label for="selAutoStatus">자동 매칭 시 미확인 물품 상태 처리</label>
+      <label for="selAutoStatus">자동 연결 시 미확인 물품 상태</label>
       <select id="selAutoStatus">
-        <option value="keep" selected>기존 실사 상태 유지 (사진만 첨부)</option>
-        <option value="disposal_if_eligible">불용가능(연수경과) 물품만 '불용대상' 자동 전환</option>
-        <option value="disposal">미확인 물품 모두 '불용대상' 자동 전환</option>
+        <option value="keep" selected>상태 유지 (사진만 추가)</option>
+        <option value="disposal_if_eligible">불용가능 물품만 '불용대상'으로 변경</option>
+        <option value="disposal">미확인 물품 모두 '불용대상'으로 변경</option>
       </select>
 
       <div id="batchProgressArea" class="hidden" style="margin-top:12px">
         <div class="row" style="align-items:center">
           <div id="batchProgressText" class="muted" role="status" aria-live="polite" style="flex:3;font-weight:700;color:var(--ink)"></div>
-          <button type="button" class="danger small" id="btnBatchStop" style="flex:0 0 auto">분석 중단</button>
+          <button type="button" class="danger small" id="btnBatchStop" style="flex:0 0 auto">중단</button>
         </div>
         <div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="batchProgressTrack">
           <div class="progress-bar" id="batchProgressBar"></div>
@@ -1246,46 +1235,45 @@
       </div>
 
       <div class="stat-grid" aria-live="polite">
-        <div class="stat-box ok"><span class="num" id="cntAuto">0</span><span class="lbl">AI 자동매칭</span></div>
-        <div class="stat-box warn"><span class="num" id="cntReview">0</span><span class="lbl">수동검수 대기</span></div>
+        <div class="stat-box ok"><span class="num" id="cntAuto">0</span><span class="lbl">자동 연결</span></div>
+        <div class="stat-box warn"><span class="num" id="cntReview">0</span><span class="lbl">확인 필요</span></div>
         <div class="stat-box muted-box"><span class="num" id="cntSkip">0</span><span class="lbl">중복·오류</span></div>
       </div>
     </div>
 
-    <!-- 수동 매칭 대기열 -->
+    <!-- 확인 필요 목록 -->
     <div class="card hidden" id="reviewQueueSection" aria-labelledby="reviewQueueHeading">
       <div class="item-head">
-        <h3 id="reviewQueueHeading" style="margin:0;color:var(--ink);font-size:15.5px">수동 매칭 대기열</h3>
-        <button type="button" class="ghost small" id="btnClearReview">대기열 비우기</button>
+        <h3 id="reviewQueueHeading" style="margin:0;color:var(--ink);font-size:15.5px">확인 필요 목록</h3>
+        <button type="button" class="ghost small" id="btnClearReview">목록 비우기</button>
       </div>
-      <p class="muted" style="margin:4px 0 8px">스티커 없는 사진, 추가 확인이 필요한 사진, 또는 다른 교사가 이미 작업한 물품입니다. 추천 후보를 누르거나 아래에서 물품을 검색해 연결하세요.</p>
-      <div class="tabbar" role="tablist" aria-label="수동 검수 분류 필터">
+      <p class="muted" style="margin:4px 0 8px">스티커를 찾지 못했거나 확인이 필요한 사진입니다. 후보를 누르거나 물품을 검색해 연결하세요.</p>
+      <div class="tabbar" role="tablist" aria-label="확인 목록 필터">
         <button type="button" role="tab" aria-selected="true" data-rfilter="all" id="tabRfAll">전체 (0)</button>
-        <button type="button" role="tab" aria-selected="false" data-rfilter="sticker" id="tabRfSticker">스티커 검수 (0)</button>
-        <button type="button" role="tab" aria-selected="false" data-rfilter="nonsticker" id="tabRfNonSticker">비-스티커 (0)</button>
+        <button type="button" role="tab" aria-selected="false" data-rfilter="sticker" id="tabRfSticker">스티커 (0)</button>
+        <button type="button" role="tab" aria-selected="false" data-rfilter="nonsticker" id="tabRfNonSticker">기타 (0)</button>
       </div>
       <div id="reviewQueueList"></div>
     </div>
 
-    <!-- 자동/수동 연결 완료 목록 -->
+    <!-- 연결 완료 목록 -->
     <div class="card hidden" id="autoMatchedSection" aria-labelledby="autoMatchedHeading">
       <div class="item-head">
-        <h3 id="autoMatchedHeading" style="margin:0;color:var(--ok);font-size:15.5px">연결 완료 목록</h3>
+        <h3 id="autoMatchedHeading" style="margin:0;color:var(--ok);font-size:15.5px">연결 완료</h3>
         <button type="button" class="ghost small" id="btnClearAuto">목록 비우기</button>
       </div>
       <div id="autoMatchedList" style="margin-top:8px"></div>
     </div>
   </section>
 
-  <!-- ================= 기능1: 스티커 1장 인식·업로드 ================= -->
+  <!-- ================= 기능1: 스티커 1장 인식 ================= -->
   <section id="stickerView" class="hidden" aria-labelledby="stickerHeading">
-    <button type="button" class="back" data-back>← 홈으로 돌아가기</button>
+    <button type="button" class="back" data-back>← 홈으로</button>
     <div class="card">
-      <div class="eyebrow">SINGLE CAPTURE · ROI OCR</div>
-      <h2 id="stickerHeading" tabindex="-1">스티커 사진 1장 인식·업로드</h2>
-      <p class="muted" style="margin:2px 0 10px">사진 파일을 업로드하거나 카메라로 촬영하면 내장 AI가 스티커를 판독해 DB 후보와 타교사 작업 여부를 함께 보여줍니다.</p>
+      <h2 id="stickerHeading" tabindex="-1">스티커 사진 1장 인식</h2>
+      <p class="muted" style="margin:2px 0 10px">사진을 올리거나 촬영하면 스티커를 읽어 일치하는 물품 후보를 보여줍니다.</p>
       <div class="row">
-        <label for="inpStickerFile" class="btn-act" id="lblUploadSticker" role="button" tabindex="0">사진 파일 업로드</label>
+        <label for="inpStickerFile" class="btn-act" id="lblUploadSticker" role="button" tabindex="0">사진 선택</label>
         <label for="inpStickerCam" class="btn-ghost" id="lblShotSticker" role="button" tabindex="0">카메라 촬영</label>
       </div>
       <input type="file" id="inpStickerFile" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true">
@@ -1299,23 +1287,22 @@
     <div id="ocrResult" aria-live="polite"></div>
   </section>
 
-  <!-- ================= 기능2: 검색/첨부 + HWPX 일괄 선택 담기 ================= -->
+  <!-- ================= 기능2: 물품 검색 · 사진 첨부 ================= -->
   <section id="searchView" class="hidden" aria-labelledby="searchHeading">
-    <button type="button" class="back" data-back>← 홈으로 돌아가기</button>
+    <button type="button" class="back" data-back>← 홈으로</button>
     <div class="card">
       <div class="item-head" style="margin-bottom:10px">
         <div>
-          <div class="eyebrow" style="margin-bottom:3px">DATABASE SEARCH &amp; EXPORT PICKER</div>
-          <h2 id="searchHeading" tabindex="-1" style="margin:0">물품 검색 및 사진 첨부</h2>
+          <h2 id="searchHeading" tabindex="-1" style="margin:0">물품 검색 · 사진 첨부</h2>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="chip" id="btnToggleSearchSelect" aria-pressed="false">HWPX 일괄선택</button>
+          <button type="button" class="chip" id="btnToggleSearchSelect" aria-pressed="false">출력 선택</button>
           <button type="button" class="act small" id="btnSearchToBatch">사진 일괄 업로드</button>
         </div>
       </div>
-      <label for="q">물품 검색어 (품명·관리번호·초성·유의어 지원)</label>
-      <input type="search" id="q" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestBox" placeholder="예: 책상, ㅇㅊㄱ, 21101701" autocomplete="off">
-      <div id="suggestBox" class="suggest hidden" role="listbox" aria-label="연관 및 의미유사 품명 추천"></div>
+      <label for="q">검색어</label>
+      <input type="search" id="q" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestBox" placeholder="품명, 관리번호, 초성 (예: 책상, ㅇㅊㄱ)" autocomplete="off">
+      <div id="suggestBox" class="suggest hidden" role="listbox" aria-label="연관 품명"></div>
       <div class="chips" id="searchQuickChips" role="group" aria-label="빠른 상태 및 내 작업 필터">
         <button type="button" class="chip active" data-qchip="all">전체</button>
         <button type="button" class="chip" data-qchip="미확인">미확인</button>
@@ -1371,9 +1358,8 @@
 
   <!-- ================= 상세 ================= -->
   <section id="detailView" class="hidden" aria-labelledby="dTitle">
-    <button type="button" class="back" id="btnDetailBack">← 이전 화면으로 돌아가기</button>
+    <button type="button" class="back" id="btnDetailBack">← 이전으로</button>
     <div class="card">
-      <div class="eyebrow">ASSET RECORD</div>
       <h2 id="dTitle" tabindex="-1"></h2>
       <div id="dEligBanner" class="elig-banner elig-unk" role="status"></div>
       <div id="dOtherBanner" class="warn-banner hidden" role="alert"></div>
@@ -1381,26 +1367,26 @@
       <div id="dSub" class="muted" style="margin-top:4px"></div>
 
       <div class="upload-box" aria-labelledby="dUploadHeading">
-        <h3 id="dUploadHeading">이 물품에 사진 업로드</h3>
-        <label id="lblRole" style="margin-top:4px">사진 구분 선택</label>
+        <h3 id="dUploadHeading">사진 추가</h3>
+        <label id="lblRole" style="margin-top:4px">사진 구분</label>
         <div class="seg" id="roleSeg" role="radiogroup" aria-labelledby="lblRole">
           <button type="button" role="radio" aria-checked="true" data-r="물품전체">물품 전체</button>
           <button type="button" role="radio" aria-checked="false" data-r="스티커근접">스티커 근접</button>
           <button type="button" role="radio" aria-checked="false" data-r="파손증빙">파손 증빙</button>
         </div>
         <div class="row" style="margin-top:10px">
-          <label for="inpGal" class="btn-act" id="lblGal" role="button" tabindex="0">사진 파일 업로드 (여러 장)</label>
+          <label for="inpGal" class="btn-act" id="lblGal" role="button" tabindex="0">사진 선택</label>
           <label for="inpCam" class="btn-ghost" id="lblCam" role="button" tabindex="0">카메라 촬영</label>
         </div>
         <input type="file" id="inpGal" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true">
         <input type="file" id="inpCam" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true">
-        <h3 style="margin-top:12px;color:var(--sub);font-size:12.5px">첨부된 사진</h3>
+        <h3 style="margin-top:12px;color:var(--sub);font-size:12.5px">첨부 사진</h3>
         <div class="thumbs" id="dThumbs" aria-live="polite"></div>
       </div>
 
       <div id="dInfo" class="spec-grid"></div>
 
-      <label id="lblStatus" style="margin-top:14px">실사 상태 선택</label>
+      <label id="lblStatus" style="margin-top:14px">실사 상태</label>
       <div class="seg" id="statusSeg" role="radiogroup" aria-labelledby="lblStatus">
         <button type="button" role="radio" aria-checked="false" data-st="운용중">운용중</button>
         <button type="button" role="radio" aria-checked="false" data-st="불용대상" class="bad">불용대상</button>
@@ -1409,24 +1395,23 @@
       </div>
       <label for="dActual">실제 확인 장소</label>
       <input type="text" id="dActual" list="roomDatalist" placeholder="예: 109 (보건실)">
-      <label for="dRemark">특이사항 및 불용 사유</label>
+      <label for="dRemark">특이사항 · 불용사유</label>
       <div class="chips" id="dReasonChips" role="group" aria-label="불용 사유 빠른 선택"></div>
       <textarea id="dRemark" rows="2" placeholder="파손 상태, 수리 견적 등"></textarea>
       <div style="height:12px"></div>
-      <button type="button" class="act small" id="btnSaveDetail">DB에 반영</button>
+      <button type="button" class="act small" id="btnSaveDetail">저장</button>
     </div>
   </section>
 </main>
 
-<!-- 검색 화면 HWPX 선택 바 -->
-<div id="searchCartBar" class="cart-bar hidden" role="region" aria-label="HWPX 출력 선택 물품">
+<!-- 검색 화면 출력 선택 바 -->
+<div id="searchCartBar" class="cart-bar hidden" role="region" aria-label="출력 선택 물품">
   <div class="cart-bar-info">
     <span class="badge ai-sticker" id="searchCartCount">0건 선택</span>
-    <span style="font-size:12.5px;color:var(--ink-2)">타교사 물품 포함</span>
   </div>
   <div class="cart-bar-actions">
     <button type="button" class="ghost small" id="btnCartClear">비우기</button>
-    <button type="button" class="act small" id="btnCartToExport">HWPX 출력 →</button>
+    <button type="button" class="act small" id="btnCartToExport">출력 화면 →</button>
   </div>
 </div>
 
@@ -1486,7 +1471,7 @@ function syncThemeIcons(){
   const isLight=cur==='daylight';
   $('#icoThemeMoon').classList.toggle('hidden', isLight);
   $('#icoThemeSun').classList.toggle('hidden', !isLight);
-  $('#btnThemeToggle').setAttribute('title', isLight ? '어두운 Obsidian 테마로 전환' : '밝은 Daylight 테마로 전환');
+  $('#btnThemeToggle').setAttribute('title', isLight ? '어두운 화면으로 전환' : '밝은 화면으로 전환');
 }
 syncThemeIcons();
 $('#btnThemeToggle').addEventListener('click',()=>{
@@ -1495,7 +1480,7 @@ $('#btnThemeToggle').addEventListener('click',()=>{
   document.documentElement.setAttribute('data-theme', next);
   try{ localStorage.setItem(THEME_KEY, next); }catch(_){}
   syncThemeIcons();
-  toast(next==='daylight' ? 'Daylight(밝은 모드)로 전환했습니다.' : 'Obsidian(어두운 모드)으로 전환했습니다.');
+  toast(next==='daylight' ? '밝은 화면으로 전환했습니다.' : '어두운 화면으로 전환했습니다.');
 });
 
 window.addEventListener('beforeunload', e=>{
@@ -1710,13 +1695,13 @@ function setLoginMode(mode){
   $('#tabLoginTeacher').setAttribute('aria-selected', isAdm?'false':'true');
   $('#tabLoginAdmin').setAttribute('aria-selected', isAdm?'true':'false');
   $('#adminPwWrap').classList.toggle('hidden', !isAdm);
-  $('#lblTeacherInput').textContent=isAdm ? '관리자 아이디' : '교사명 (필수)';
+  $('#lblTeacherInput').textContent=isAdm ? '아이디' : '이름';
   if(isAdm){
     $('#teacherInput').value='admin';
     $('#teacherInput').readOnly=true;
     $('#pinHelp').textContent=serverPinRequired
-      ? '관리자(admin) 비밀번호와 서버 접속 PIN을 입력하면 일괄 DB 전환 등 관리자 기능을 사용할 수 있습니다.'
-      : '관리자 계정(admin) 비밀번호를 입력하면 출력 및 일괄 관리 기능을 사용할 수 있습니다.';
+      ? '관리자 비밀번호와 접속 PIN을 입력하세요.'
+      : '관리자 비밀번호를 입력하세요.';
     $('#btnPin').textContent='관리자 로그인';
     $('#adminPwInput').focus();
   }else{
@@ -1727,9 +1712,9 @@ function setLoginMode(mode){
     }
     $('#adminPwInput').value='';
     $('#pinHelp').textContent=serverPinRequired
-      ? '교사명과 서버 호스트에 설정된 PIN 번호를 함께 입력하세요.'
-      : '작업자 구분과 다운로드 이력 확인을 위해 교사명만 입력하면 바로 시작합니다.';
-    $('#btnPin').textContent='작업 시작하기';
+      ? '이름과 접속 PIN을 입력하세요.'
+      : '이름을 입력하고 시작하세요.';
+    $('#btnPin').textContent='시작하기';
     $('#teacherInput').focus();
   }
 }
@@ -2061,7 +2046,7 @@ async function refreshHead(navigateHome){
     $('#adminBulkWrap').classList.toggle('hidden', !curIsAdmin);
 
     const expTag=$('#homeExportTag');
-    expTag.textContent=curIsAdmin ? '전체 + 관리' : '전체 교사 가능';
+    expTag.classList.add('hidden');
 
     const sem=h.semantic_engine?(' · '+h.semantic_engine):'';
     $('#headInfo').textContent=h.db+' · '+h.total.toLocaleString()+'건 · 사진 '+h.photos.toLocaleString()+'장'+sem;
@@ -2172,7 +2157,7 @@ $('#pinInput').addEventListener('keydown',e=>{
 });
 
 $('#btnSwitchTeacher').addEventListener('click',async()=>{
-  if(batchRunning){ toast('일괄 AI 분석 진행 중에는 계정을 변경할 수 없습니다.'); return; }
+  if(batchRunning){ toast('분석 중에는 계정을 바꿀 수 없습니다.'); return; }
   const label=curIsAdmin ? '관리자(admin)' : (curTeacher+' 선생님');
   if(!confirm(label+' 로그아웃 후 다른 계정으로 로그인할까요?')) return;
   try{ await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); }catch(_){}
@@ -2230,7 +2215,7 @@ function updateExportSelectionSummary(){
     : (chunks>1 ? (chunks+'개 파일 분할 .zip 자동 묶음') : '단일 .hwpx 파일 생성');
   $('#btnGenHwpx').disabled=(cnt===0);
   $('#btnGenXlsx').disabled=(cnt===0);
-  $('#btnGenHwpx').textContent=cnt>0 ? ('HWPX 다운로드 ('+cnt.toLocaleString()+'건)') : 'HWPX 불용결정조서 다운로드';
+  $('#btnGenHwpx').textContent=cnt>0 ? ('HWPX 내려받기 ('+cnt.toLocaleString()+'건)') : 'HWPX 내려받기';
 }
 
 function renderExportTeacherChips(){
@@ -2412,7 +2397,7 @@ function renderExportItemList(){
     const note=document.createElement('div');
     note.className='muted';
     note.style.cssText='padding:10px 12px;text-align:center;border-top:1px solid var(--line)';
-    note.textContent='표시 성능을 위해 상위 '+limit+'건만 표시 중입니다. (전체 '+visible.length.toLocaleString()+'건 중 체크된 '+expCheckedNos.size.toLocaleString()+'건 모두 출력됩니다 — 상단 검색어로 좁혀보세요)';
+    note.textContent='상위 '+limit+'건만 표시합니다. (전체 '+visible.length.toLocaleString()+'건 중 선택 '+expCheckedNos.size.toLocaleString()+'건 출력 — 검색어로 좁혀보세요)';
     box.appendChild(note);
   }
   updateExportSelectionSummary();
@@ -2421,7 +2406,7 @@ function renderExportItemList(){
 async function loadExportCandidates(){
   if(expUsingCartMode){
     $('#expCartBanner').classList.remove('hidden');
-    $('#expCartBannerText').textContent='검색 화면에서 담은 물품 '+exportCartMap.size.toLocaleString()+'건 (타교사 포함)';
+    $('#expCartBannerText').textContent='검색에서 담은 물품 '+exportCartMap.size.toLocaleString()+'건';
     expCheckedNos=new Set([...exportCartMap.keys()]);
     renderExportTeacherChips();
     renderExportItemList();
@@ -2688,8 +2673,8 @@ function updateBatchCounters(){
   $('#cntReview').textContent=String(revCnt);
   $('#cntSkip').textContent=String(batchSkipCount);
   $('#tabRfAll').textContent='전체 ('+revCnt+')';
-  $('#tabRfSticker').textContent='스티커 검수 ('+stCnt+')';
-  $('#tabRfNonSticker').textContent='비-스티커 ('+nonCnt+')';
+  $('#tabRfSticker').textContent='스티커 ('+stCnt+')';
+  $('#tabRfNonSticker').textContent='기타 ('+nonCnt+')';
   $('#reviewQueueSection').classList.toggle('hidden', revCnt===0);
   $('#autoMatchedSection').classList.toggle('hidden', batchCompleted.length===0);
   const pb=$('#homePendingBadge');
@@ -2777,7 +2762,7 @@ function setBatchInputsDisabled(disabled){
 async function runBatchFiles(fileList){
   const files=[...fileList].filter(f=>!f.type || f.type.startsWith('image/'));
   if(!files.length){ toast('이미지 파일을 선택하세요.'); return; }
-  if(batchRunning){ toast('이미 일괄 AI 분석이 진행 중입니다.'); return; }
+  if(batchRunning){ toast('이미 분석이 진행 중입니다.'); return; }
   batchRunning=true; batchStopRequested=false;
   setBatchInputsDisabled(true);
   $('#btnBatchStop').disabled=false;
@@ -2796,7 +2781,7 @@ async function runBatchFiles(fileList){
       const pct=Math.round((i*100)/files.length);
       $('#batchProgressBar').style.width=pct+'%';
       $('#batchProgressTrack').setAttribute('aria-valuenow', String(pct));
-      $('#batchProgressText').textContent='AI 분석 중 ('+(i+1)+'/'+files.length+'): '+raw.name;
+      $('#batchProgressText').textContent='분석 중 ('+(i+1)+'/'+files.length+'): '+raw.name;
 
       try{
         const uploadFile=await prepareOcrUploadFile(raw);
@@ -2861,7 +2846,7 @@ async function runBatchFiles(fileList){
     const finalPct=Math.round((processedCount*100)/files.length);
     $('#batchProgressBar').style.width=finalPct+'%';
     $('#batchProgressTrack').setAttribute('aria-valuenow', String(finalPct));
-    const summary='AI 자동매칭 '+doneAuto+'장 · 수동검수 '+doneRev+'장'+(doneSkip?(' · 중복/오류 '+doneSkip+'장'):'');
+    const summary='자동 연결 '+doneAuto+'장 · 확인 필요 '+doneRev+'장'+(doneSkip?(' · 중복/오류 '+doneSkip+'장'):'');
     $('#batchProgressText').textContent=stoppedAuth
       ? ('인증 만료로 중단됨 ('+processedCount+'/'+files.length+') — '+summary)
       : batchStopRequested
@@ -2937,7 +2922,7 @@ function renderCompletedList(){
     const nm=document.createElement('strong'); nm.textContent=(m.asset.item_name||m.asset.asset_manage_no);
     head.append(nm, makeEligPill(m.disposalCheck));
     const sub=document.createElement('div'); sub.className='muted';
-    const methodLabel=m.isAuto ? ('AI 자동매칭 '+Math.round((m.score||0)*100)+'%') : m.matchMethod;
+    const methodLabel=m.isAuto ? ('자동 연결 '+Math.round((m.score||0)*100)+'%') : m.matchMethod;
     sub.textContent=[m.fileName, m.role, methodLabel, m.uploadedBy?(m.uploadedBy+' 선생님'):'', m.asset.asset_manage_no, fmtAssetLoc(m.asset)].filter(Boolean).join(' · ');
     const btns=document.createElement('div'); btns.className='chips';
     const bDet=document.createElement('button'); bDet.type='button'; bDet.className='chip'; bDet.textContent='상세 보기';
@@ -2977,7 +2962,7 @@ function buildReviewCard(item, recentAssets){
 
   if(item.conflictWorkers && item.conflictWorkers.length){
     const wb=document.createElement('div'); wb.className='warn-banner'; wb.style.marginTop='0';
-    wb.textContent='타교사 중복작업 보호: '+item.conflictWorkers.join(', ')+' 선생님이 이미 작업한 물품으로 자동 매칭되어 수동 확인으로 보냈습니다.';
+    wb.textContent=item.conflictWorkers.join(', ')+' 선생님이 이미 작업한 물품입니다. 확인 후 연결하세요.';
     card.appendChild(wb);
   }
 
@@ -2996,13 +2981,13 @@ function buildReviewCard(item, recentAssets){
   const nm=document.createElement('span'); nm.className='review-name'; nm.textContent=item.fileName;
   const aiTag=document.createElement('span');
   aiTag.className='badge '+(item.isSticker?'ai-sticker':'ai-whole');
-  aiTag.textContent=item.isSticker?'AI: 스티커 사진':'AI: 비-스티커(외형)';
+  aiTag.textContent=item.isSticker?'스티커 사진':'일반 사진';
   titleRow.append(nm, aiTag);
 
   const rsn=document.createElement('div'); rsn.className='muted'; rsn.style.marginTop='4px'; rsn.textContent=item.reason;
   meta.append(titleRow, rsn);
   if(item.ocrText){
-    const pre=document.createElement('pre'); pre.className='ocr-pre'; pre.textContent='AI 판독: '+item.ocrText;
+    const pre=document.createElement('pre'); pre.className='ocr-pre'; pre.textContent='판독 내용: '+item.ocrText;
     meta.appendChild(pre);
   }
 
@@ -3048,7 +3033,7 @@ function buildReviewCard(item, recentAssets){
 
   if(item.candidates && item.candidates.length){
     const ch=document.createElement('div'); ch.className='muted'; ch.style.cssText='margin:10px 0 5px;font-weight:700';
-    ch.textContent='AI 추천 DB 후보 (누르면 즉시 연결)';
+    ch.textContent='추천 후보';
     card.appendChild(ch);
     for(const c of item.candidates.slice(0,4)){
       const a=c.asset;
@@ -3083,7 +3068,7 @@ function buildReviewCard(item, recentAssets){
 
   const inpId='rev-search-'+item.id;
   const sLbl=document.createElement('label'); sLbl.setAttribute('for', inpId);
-  sLbl.textContent='DB 물품 직접 검색하여 연결 (품명·관리번호·초성·유의어)';
+  sLbl.textContent='물품 직접 검색';
   const sInp=document.createElement('input'); sInp.type='search'; sInp.id=inpId;
   sInp.placeholder='예: 복사기, 레이저프린터, ㅂㅅㄱ, 307';
   const curLoc=$('#homeLoc').value||'';
@@ -3191,9 +3176,9 @@ async function handleSingleStickerFile(rawFile){
   const prevBlob=await resizeImageToBlob(rawFile, 240, 0.78);
   stickerPreviewUrl=URL.createObjectURL(prevBlob);
   $('#stickerPreviewImg').src=stickerPreviewUrl;
-  $('#stickerAiBadge').textContent='내장 AI 판독 중…';
+  $('#stickerAiBadge').textContent='판독 중…';
   $('#stickerPreviewWrap').classList.remove('hidden');
-  $('#ocrProgress').textContent='고해상도 스티커 영역(ROI) 분석 및 서버 판독 중입니다…';
+  $('#ocrProgress').textContent='스티커를 분석하고 있습니다…';
   try{
     const f=await prepareOcrUploadFile(rawFile);
     ocrImageFile=f;
@@ -3204,8 +3189,8 @@ async function handleSingleStickerFile(rawFile){
     ocrLastText=r.text||'';
     ocrSuggestedRole=r.suggested_role||'스티커근접';
     const aiLabel=r.is_sticker
-      ? ('스티커 감지 ('+ocrSuggestedRole+(r.used_roi_crop?' · ROI 확대':'')+')')
-      : '스티커 미감지 (비-스티커) — 후보 또는 검색 모드 이용';
+      ? ('스티커 확인 ('+ocrSuggestedRole+')')
+      : '스티커 미감지 — 아래 후보를 고르거나 검색에서 찾으세요.';
     $('#stickerAiBadge').textContent=aiLabel+(r.reason?(' — '+r.reason):'');
     $('#ocrProgress').textContent=r.text?('판독 결과: '+r.text):'판독 텍스트 없음 — 아래 후보 또는 검색 모드를 이용하세요.';
     renderCandidates(r.candidates||[]);
@@ -3386,7 +3371,7 @@ $('#btnToggleSearchSelect').addEventListener('click',()=>{
   const b=$('#btnToggleSearchSelect');
   b.classList.toggle('active', searchSelectMode);
   b.setAttribute('aria-pressed', searchSelectMode?'true':'false');
-  b.textContent=searchSelectMode ? '일괄선택 켜짐' : 'HWPX 일괄선택';
+  b.textContent=searchSelectMode ? '선택 중' : '출력 선택';
   updateSearchCartBar();
   refreshList();
 });
@@ -3435,7 +3420,7 @@ async function loadSuggest(){
   const items=r.suggestions||[];
   if(!items.length){ closeSuggest(); return; }
   box.textContent=''; box.classList.remove('hidden'); $('#q').setAttribute('aria-expanded','true'); suggestIdx=-1;
-  const hd=document.createElement('div'); hd.className='hd'; hd.textContent='연관·의미유사 품명 (선택하면 바로 검색)'; box.appendChild(hd);
+  const hd=document.createElement('div'); hd.className='hd'; hd.textContent='연관 품명'; box.appendChild(hd);
   items.forEach((s,i)=>{
     const b=document.createElement('button'); b.type='button'; b.className='sg'; b.id='sg-opt-'+i;
     b.setAttribute('role','option'); b.setAttribute('aria-selected','false');
@@ -3554,7 +3539,7 @@ async function loadMore(){
   let r; try{ r=await api('/api/assets?'+qs,{signal:listAbort.signal}); }catch(e){ if(e.name!=='AbortError') toast(e.message); return; }
   if(seq!==listSeq) return;
   const rel=r.related_rows||[], dcs=r.disposal_checks||{}, wrks=r.asset_workers||{};
-  const relNote=rel.length?(' · 의미유사 '+rel.length+'건 추가'):'';
+  const relNote=rel.length?(' · 유사 '+rel.length+'건'):'';
   $('#qInfo').textContent=r.total.toLocaleString()+'건 조회'+relNote;
   const list=$('#list');
   if(reqOffset===0 && !r.rows.length){
@@ -3566,7 +3551,7 @@ async function loadMore(){
   }
   if(reqOffset===0 && rel.length){
     const rl=$('#relatedList'); rl.textContent='';
-    $('#relatedHeading').textContent='함께 찾은 의미 유사 물품 '+rel.length+'건 ('+(r.semantic_mode||'유의어')+')';
+    $('#relatedHeading').textContent='비슷한 품명 '+rel.length+'건';
     for(const item of rel){
       const pc=(r.photo_counts&&r.photo_counts[item.asset.asset_manage_no])||0;
       rl.appendChild(makeAssetButton(item.asset, pc, item.reason+' '+Math.round(item.score*100)+'%', dcs[item.asset.asset_manage_no], wrks[item.asset.asset_manage_no]));
@@ -3581,7 +3566,7 @@ function renderDetailPhotos(photos){
   const th=$('#dThumbs'); th.textContent='';
   if(!photos.length){
     const p=document.createElement('p'); p.className='muted';
-    p.textContent='첨부된 사진이 없습니다. 위 [사진 파일 업로드] 버튼으로 바로 추가할 수 있습니다.';
+    p.textContent='첨부된 사진이 없습니다.';
     th.appendChild(p); return;
   }
   photos.forEach((p,idx)=>{
@@ -3773,7 +3758,7 @@ async function saveDetailWithConflictCheck(force){
       })
     });
     curDetailUpdatedAt=res.updated_at||curDetailUpdatedAt;
-    toast('DB에 반영되었습니다.');
+    toast('저장되었습니다.');
     await refreshDetailPhotos();
     refreshHead(false);
   }catch(e){
@@ -3815,7 +3800,7 @@ async function attachFiles(files){
         ok++;
       }catch(e){ errs.push(e.message); }
     }
-    if(ok && !errs.length) toast('사진 '+ok+'장을 저장했습니다. (입력 중인 상태/사유는 유지됩니다)');
+    if(ok && !errs.length) toast('사진 '+ok+'장을 저장했습니다.');
     else if(ok && errs.length) toast('사진 '+ok+'장 저장, '+errs.length+'장 실패: '+errs[0]);
     else toast('사진 저장 실패: '+(errs[0]||'알 수 없는 오류'));
     if(ok){ await refreshDetailPhotos(); refreshHead(false); }

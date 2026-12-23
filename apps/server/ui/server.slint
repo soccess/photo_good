@@ -16,7 +16,7 @@ component SectionLabel inherits Text {
 }
 
 export component MainWindow inherits Window {
-    title: "스마트 물품 실사 — Tailscale OPTIC AI 서버 콘솔";
+    title: "스마트 물품 실사 서버";
     width: 1040px;
     height: 860px;
     background: #070c16;
@@ -29,7 +29,7 @@ export component MainWindow inherits Window {
     in-out property <string> xlsx-path: "";
     in-out property <string> port-text: "8080";
     in-out property <string> pin-text: "";
-    in-out property <string> tunnel-mode: "Tailscale Funnel (외부 공개 HTTPS)";
+    in-out property <string> tunnel-mode: "Tailscale Funnel (외부 HTTPS)";
     in-out property <string> tailscale-note: "Tailscale 상태 확인 중…";
     in-out property <bool> running: false;
     in-out property <bool> busy: false;
@@ -38,8 +38,8 @@ export component MainWindow inherits Window {
     in-out property <string> url-note: "";
     in-out property <image> qr-image;
     in-out property <string> stats-text: "";
-    in-out property <string> ocr-mode: "자동 2단계 (고속+정확)";
-    in-out property <string> ocr-status-text: "AI 모델 상태 확인 중…";
+    in-out property <string> ocr-mode: "자동 (고속+정확)";
+    in-out property <string> ocr-status-text: "OCR 모델 상태 확인 중…";
     in-out property <bool> model-downloading: false;
     in-out property <float> model-dl-progress: 0;
     in-out property <string> model-dl-status: "";
@@ -84,9 +84,9 @@ export component MainWindow inherits Window {
                         border-color: #22d3ee;
                         border-width: 1px;
                         Text {
-                            text: "AI";
+                            text: "실사";
                             color: #22d3ee;
-                            font-size: 12px;
+                            font-size: 11px;
                             font-weight: 800;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -97,13 +97,13 @@ export component MainWindow inherits Window {
                         padding: 0;
                         alignment: center;
                         Text {
-                            text: "스마트 물품 실사 서버 호스트";
+                            text: "스마트 물품 실사 서버";
                             color: #edf4fc;
                             font-size: 16px;
                             font-weight: 800;
                         }
                         Text {
-                            text: "OPTIC AI CONSOLE · Tailscale Funnel/Serve HTTPS · 로컬/LAN 지원 · 교사 전원 HWPX 출력";
+                            text: "학교 물품 실사 웹 서버";
                             color: #7f94b0;
                             font-size: 11px;
                         }
@@ -128,7 +128,7 @@ export component MainWindow inherits Window {
                             background: running ? #34d399 : (busy ? #fbbf24 : #64748b);
                         }
                         Text {
-                            text: running ? "ONLINE" : (busy ? "WORKING" : "STANDBY");
+                            text: running ? "실행 중" : (busy ? "처리 중" : "대기");
                             color: running ? #6ee7b7 : (busy ? #fde68a : #cbd5e1);
                             font-size: 11px;
                             font-weight: 800;
@@ -152,7 +152,7 @@ export component MainWindow inherits Window {
                     padding: 16px;
                     spacing: 10px;
 
-                    SectionLabel { text: "OPTICAL ACCESS PORTAL"; }
+                    SectionLabel { text: "접속 주소"; }
                     Text {
                         text: "스마트폰 접속 QR";
                         color: #edf4fc;
@@ -197,12 +197,12 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Text { text: "대표 접속 주소 (복사 가능)"; font-size: 12px; color: #9eb2cc; font-weight: 600; }
+                    Text { text: "접속 주소"; font-size: 12px; color: #9eb2cc; font-weight: 600; }
                     LineEdit {
                         text: url-text;
                         read-only: true;
-                        placeholder-text: "서버 시작 후 표시됨";
-                        accessible-label: "대표 접속 주소";
+                        placeholder-text: "서버 시작 후 표시";
+                        accessible-label: "접속 주소";
                     }
                     TextEdit {
                         text: url-note;
@@ -226,7 +226,7 @@ export component MainWindow inherits Window {
                         padding: 14px;
                         spacing: 8px;
 
-                        SectionLabel { text: "DATABASE & NETWORK CONTROL"; }
+                        SectionLabel { text: "데이터 · 서버 설정"; }
 
                         HorizontalBox {
                             padding: 0;
@@ -251,7 +251,7 @@ export component MainWindow inherits Window {
                             Text { text: "엑셀 파일"; width: 66px; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
                             LineEdit {
                                 text <=> xlsx-path;
-                                placeholder-text: "물품보유현황.xlsx 선택 (새 DB 생성 또는 병합)";
+                                placeholder-text: "물품보유현황.xlsx 선택";
                                 horizontal-stretch: 1;
                                 enabled: !running && !busy;
                                 accessible-label: "물품보유현황 엑셀 파일 경로";
@@ -282,27 +282,27 @@ export component MainWindow inherits Window {
                             Text { text: "PIN"; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
                             LineEdit {
                                 text <=> pin-text;
-                                placeholder-text: "Funnel 시 미입력하면 6자리 자동 생성";
+                                placeholder-text: "비워두면 외부 접속 시 자동 생성";
                                 input-type: password;
                                 horizontal-stretch: 1;
                                 enabled: !running && !busy;
-                                accessible-label: "접속 PIN 비밀번호 (Funnel 외부 공개 시 필수)";
+                                accessible-label: "접속 PIN";
                             }
                         }
                         HorizontalBox {
                             padding: 0;
                             spacing: 6px;
-                            Text { text: "접속 터널"; width: 66px; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
+                            Text { text: "접속 방식"; width: 66px; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
                             ComboBox {
                                 model: [
-                                    "Tailscale Funnel (외부 공개 HTTPS)",
+                                    "Tailscale Funnel (외부 HTTPS)",
                                     "Tailscale Serve (내부 HTTPS)",
                                     "로컬/LAN 전용"
                                 ];
                                 current-value <=> tunnel-mode;
                                 enabled: !running && !busy;
                                 horizontal-stretch: 1;
-                                accessible-label: "접속 터널 방식 선택";
+                                accessible-label: "접속 방식 선택";
                             }
                             Button {
                                 text: "상태 점검";
@@ -352,37 +352,37 @@ export component MainWindow inherits Window {
                         padding: 14px;
                         spacing: 7px;
 
-                        SectionLabel { text: "PP-OCRV5 ONNX ENGINE"; }
+                        SectionLabel { text: "문자 인식(OCR)"; }
 
                         HorizontalBox {
                             padding: 0;
                             spacing: 6px;
                             Text { text: "OCR 모드"; width: 66px; color: #b7c7dc; font-size: 12.5px; vertical-alignment: center; }
                             ComboBox {
-                                model: ["자동 2단계 (고속+정확)", "고속 모드 (small_det)", "고정밀 모드 (medium_det)"];
+                                model: ["자동 (고속+정확)", "고속", "고정밀"];
                                 current-value <=> ocr-mode;
                                 enabled: !model-downloading;
                                 horizontal-stretch: 1;
-                                accessible-label: "서버 OCR 검출 모드";
+                                accessible-label: "OCR 모드";
                                 selected(val) => { ocr-mode-changed(val); }
                             }
-                            Button { text: "필수 받기"; enabled: !model-downloading; accessible-label: "필수 OCR 모델 다운로드"; clicked => download-models("required"); }
-                            Button { text: "고정밀 받기"; enabled: !model-downloading; accessible-label: "고정밀 OCR 모델 다운로드"; clicked => download-models("high"); }
+                            Button { text: "기본 모델 받기"; enabled: !model-downloading; accessible-label: "기본 OCR 모델 다운로드"; clicked => download-models("required"); }
+                            Button { text: "고정밀 모델 받기"; enabled: !model-downloading; accessible-label: "고정밀 OCR 모델 다운로드"; clicked => download-models("high"); }
                             if model-downloading: Button { text: "중단"; accessible-label: "모델 다운로드 중단"; clicked => cancel-model-download(); }
                         }
                         LineEdit {
                             text: ocr-status-text;
                             read-only: true;
-                            accessible-label: "현재 AI OCR 모델 상태";
+                            accessible-label: "OCR 모델 상태";
                         }
                         if model-downloading || model-dl-status != "": ProgressIndicator {
                             progress: model-dl-progress;
-                            accessible-label: "AI 모델 다운로드 진행률";
+                            accessible-label: "모델 다운로드 진행률";
                         }
                         if model-dl-status != "": LineEdit {
                             text: model-dl-status;
                             read-only: true;
-                            accessible-label: "AI 모델 다운로드 상태";
+                            accessible-label: "모델 다운로드 상태";
                         }
                     }
                 }
@@ -397,9 +397,9 @@ export component MainWindow inherits Window {
                         HorizontalBox {
                             padding: 0;
                             alignment: space-between;
-                            SectionLabel { text: "LIVE TELEMETRY LOG"; }
+                            SectionLabel { text: "실행 로그"; }
                             Text {
-                                text: "화살표 키로 탐색 · 5초 주기 자동 갱신";
+                                text: "5초마다 자동 갱신";
                                 color: #7f94b0;
                                 font-size: 11px;
                             }
@@ -407,10 +407,10 @@ export component MainWindow inherits Window {
                         StandardListView {
                             vertical-stretch: 1;
                             model: logs;
-                            accessible-label: "실시간 서버 활동 로그";
+                            accessible-label: "실행 로그";
                         }
                         Text {
-                            text: "안내: Tailscale Funnel/Serve 모드에서는 127.0.0.1 로컬에만 바인딩되어 LAN 직접 접속을 차단하고 Tailscale HTTPS로만 접속되며, 중지·창 종료 시 터널이 자동 해제됩니다. 교사명으로 로그인한 누구나 본인 및 다른 교사 작업 물품을 체크해 HWPX로 내려받을 수 있고, 엑셀(.xlsx/.xls) 재동기화 시 기존 실사 상태·사진은 보존됩니다.";
+                            text: "서버를 중지하거나 창을 닫으면 외부 접속이 자동으로 종료됩니다. 엑셀을 다시 동기화해도 기존 실사 내용과 사진은 유지됩니다.";
                             wrap: word-wrap;
                             color: #7f94b0;
                             font-size: 11px;

@@ -156,7 +156,7 @@ fn main() {
         });
     } else {
         ui.set_stats_text(
-            "DB 파일 없음 — 위에서 엑셀 파일을 선택해 'DB 동기화'를 실행하세요.".into(),
+            "DB 파일이 없습니다. 엑셀 파일을 선택해 동기화하세요.".into(),
         );
     }
 
@@ -191,7 +191,7 @@ fn main() {
                     if !running {
                         ui.set_tunnel_mode("로컬/LAN 전용".into());
                     } else if funnel_enabled {
-                        ui.set_tunnel_mode("Tailscale Funnel (외부 공개 HTTPS)".into());
+                        ui.set_tunnel_mode("Tailscale Funnel (외부 HTTPS)".into());
                     } else {
                         ui.set_tunnel_mode("Tailscale Serve (내부 HTTPS)".into());
                     }
@@ -462,7 +462,7 @@ fn main() {
                 .unwrap_or((0, 0));
             if !db_existed || total == 0 {
                 let _ = tx_bg.send(format!(
-                    "[경고] {} 에 물품이 0건입니다. 먼저 위 '엑셀 → DB 동기화'로 엑셀 대장을 동기화하세요.",
+                    "[경고] {}에 물품이 없습니다. 먼저 엑셀 파일을 동기화하세요.",
                     db_path.display()
                 ));
             }
@@ -482,11 +482,11 @@ fn main() {
             let bind_label = if tunnel_mode == TunnelMode::LocalOnly {
                 format!("0.0.0.0:{port}")
             } else {
-                format!("127.0.0.1:{port} (Tailscale 전용)")
+                format!("로컬 {port} (Tailscale)")
             };
             if tunnel_mode == TunnelMode::LocalOnly && pin.is_empty() {
                 let _ = tx_bg.send(
-                    "[보안 경고] 로컬/LAN 모드에서 PIN이 미설정입니다. 같은 네트워크 기기 누구나 접속할 수 있습니다."
+                    "[주의] PIN이 설정되어 있지 않습니다. 같은 네트워크에서 누구나 접속할 수 있습니다."
                         .into(),
                 );
             }
@@ -584,11 +584,11 @@ fn main() {
             let pin_note = if pin.is_empty() {
                 "PIN: 미설정".to_string()
             } else if tunnel_mode == TunnelMode::TailscaleFunnel {
-                format!("외부 접속 PIN: {pin} (현장 스마트폰에 입력)")
+                format!("접속 PIN: {pin}")
             } else {
                 "PIN: 설정됨".to_string()
             };
-            let url_note = format!("접속 주소 후보:\n{}\n\n{pin_note}", urls.join("\n"));
+            let url_note = format!("접속 주소:\n{}\n\n{pin_note}", urls.join("\n"));
             let status_line = format!("서버 실행 중 — {bind_label} ({})", tunnel_mode.label());
             let db_disp = db_path.to_string_lossy().to_string();
             *adb_bg.lock().unwrap_or_else(|e| e.into_inner()) = Some(db_path.clone());

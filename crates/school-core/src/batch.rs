@@ -203,15 +203,20 @@ pub enum OcrMode {
 impl OcrMode {
     pub fn label(&self) -> &'static str {
         match self {
-            OcrMode::AutoHybrid => "자동 2단계 (고속+정확)",
-            OcrMode::Fast => "고속 모드 (small_det)",
-            OcrMode::HighAccuracy => "고정밀 모드 (medium_det)",
+            OcrMode::AutoHybrid => "자동 (고속+정확)",
+            OcrMode::Fast => "고속",
+            OcrMode::HighAccuracy => "고정밀",
         }
     }
     pub fn from_label(s: &str) -> Self {
-        if s.contains("고속 모드") || s.eq_ignore_ascii_case("fast") {
+        if s.contains("자동") {
+            OcrMode::AutoHybrid
+        } else if s.contains("고속") || s.eq_ignore_ascii_case("fast") {
             OcrMode::Fast
-        } else if s.contains("고정밀") || s.eq_ignore_ascii_case("high") || s.eq_ignore_ascii_case("accurate") {
+        } else if s.contains("고정밀")
+            || s.eq_ignore_ascii_case("high")
+            || s.eq_ignore_ascii_case("accurate")
+        {
             OcrMode::HighAccuracy
         } else {
             OcrMode::AutoHybrid
@@ -903,40 +908,13 @@ impl OcrEngine for OnnxOcrEngine {
                 self.models_dir.display()
             );
         }
-        let det_name = self
-            .det_model_path()
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_string();
-        let rec_name = self
-            .rec_model_path()
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_string();
-        let mut extras = Vec::new();
-        if self.doc_ori_path().is_some() {
-            extras.push("doc_ori");
-        }
-        if self.uvdoc_path().is_some() {
-            extras.push("uvdoc");
-        }
-        if self.textline_ori_path().is_some() {
-            extras.push("textline_ori");
-        }
-        let extra_note = if extras.is_empty() {
-            String::new()
-        } else {
-            format!("+{}", extras.join("+"))
-        };
         match self.shared_ocr() {
             Ok(_) => format!(
-                "ONNX OCR 활성 ({det_name} + {rec_name}{extra_note}, 표·기울기·CLAHE 보정) — 모델: {}",
+                "OCR 사용 가능 (모델 폴더: {})",
                 self.models_dir.display()
             ),
             Err(e) => format!(
-                "ONNX OCR 모델 로드 실패 ({}) — QR 판독으로 폴백합니다: {}",
+                "OCR 모델 로드 실패 ({}) — QR 판독만 사용합니다: {}",
                 self.models_dir.display(),
                 e
             ),
@@ -1056,7 +1034,7 @@ pub fn classify_photo_by_ai(
             false,
             PhotoKind::Damage,
             ROLE_DAMAGE,
-            "파손 증빙 사진(파일명) — 수동 연결 필요".into(),
+            "파손 사진 (직접 연결)".into(),
         );
     }
 
@@ -1066,7 +1044,7 @@ pub fn classify_photo_by_ai(
                 true,
                 PhotoKind::Sticker,
                 ROLE_STICKER,
-                "QR 코드 감지 (스티커)".into(),
+                "QR 코드 확인".into(),
             );
         }
         let id_tokens = extract_id_tokens(&o.text);
@@ -1085,12 +1063,12 @@ pub fn classify_photo_by_ai(
         if sticker_detected {
             // 근접 스티커(화면을 크게 차지)는 ROLE_STICKER, 전체 기기 속 작은 스티커는 ROLE_WHOLE로 역할 지정
             let (kind, role, note) = if o.sticker_area_ratio >= 0.22 {
-                (PhotoKind::Sticker, ROLE_STICKER, "물품 스티커 근접 사진 감지")
+                (PhotoKind::Sticker, ROLE_STICKER, "스티커 사진")
             } else {
                 (
                     PhotoKind::Whole,
                     ROLE_WHOLE,
-                    "물품 전체 사진 속 스티커 감지",
+                    "전체 사진 (스티커 포함)",
                 )
             };
             return (true, kind, role, note.into());
@@ -1102,7 +1080,7 @@ pub fn classify_photo_by_ai(
             true,
             PhotoKind::Sticker,
             ROLE_STICKER,
-            "스티커 파일명이나 텍스트 미인식 — 수동 확인 필요".into(),
+            "글자를 읽지 못했습니다. 직접 확인하세요.".into(),
         );
     }
 
@@ -1110,7 +1088,7 @@ pub fn classify_photo_by_ai(
         false,
         PhotoKind::Whole,
         ROLE_WHOLE,
-        "스티커·QR 미감지 (비-스티커 외형 사진) — 물품 검색 후 수동 연결 필요".into(),
+        "스티커를 찾지 못했습니다. 물품을 검색해 연결하세요.".into(),
     )
 }
 
